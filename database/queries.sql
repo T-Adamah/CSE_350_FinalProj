@@ -78,3 +78,79 @@ JOIN Courses c
     ON cs.course_id = c.course_id
 WHERE c.course_code = 'CSE 350'
 ORDER BY cs.session_date, s.last_name, s.first_name;
+
+-- Query 6: View attendance by class date
+
+SELECT
+    c.course_code,
+    cs.session_date,
+    s.student_id,
+    s.first_name,
+    s.last_name,
+    a.checkin_time,
+    a.attendance_status
+FROM Attendance a
+JOIN Students s
+    ON a.student_id = s.student_id
+JOIN ClassSessions cs
+    ON a.session_id = cs.session_id
+JOIN Courses c
+    ON cs.course_id = c.course_id
+WHERE cs.session_date = '2026-11-09'
+ORDER BY c.course_code, s.last_name, s.first_name;
+
+-- Query 7: Instructor attendance report
+
+SELECT
+    i.first_name AS instructor_first_name,
+    i.last_name AS instructor_last_name,
+    c.course_code,
+    c.course_name,
+    cs.session_date,
+    cs.start_time,
+    s.student_id,
+    s.first_name AS student_first_name,
+    s.last_name AS student_last_name,
+    a.checkin_time,
+    a.attendance_status,
+    a.location_verified,
+    a.qr_verified
+FROM Attendance a
+JOIN Students s
+    ON a.student_id = s.student_id
+JOIN ClassSessions cs
+    ON a.session_id = cs.session_id
+JOIN Courses c
+    ON cs.course_id = c.course_id
+JOIN Instructors i
+    ON c.instructor_id = i.instructor_id
+WHERE i.instructor_id = 1
+ORDER BY
+    c.course_code,
+    cs.session_date,
+    s.last_name,
+    s.first_name;
+
+-- Query 8: Full QR and class session validation
+
+SELECT
+    qr.qr_id,
+    qr.qr_token,
+    qr.is_active,
+    qr.generated_at,
+    qr.expires_at,
+    cs.session_id,
+    cs.session_date,
+    cs.start_time,
+    cs.end_time,
+    cs.classroom_location,
+    cs.location_radius_meters,
+    c.course_id,
+    c.course_code,
+    c.course_name
+FROM QRCodeSessions qr
+JOIN ClassSessions cs
+    ON qr.session_id = cs.session_id
+JOIN Courses c
+    ON cs.course_id = c.course_id
+WHERE qr.qr_token = 'CSE350-20261109-SESSION1';
