@@ -3,7 +3,6 @@
 **CSE 350 - Introduction to Software Engineering (Mid-Semester Demo)**
 *A web-based attendance concept using class QR codes, session timing, and location checks to record attendance and support instructor reports.*
 
-## MAKE SURE TO READ DB_SETUP.md & REQ.txt
 
 **Team Members:**
 *   **Brandon Cleveland** | Database Engineer
@@ -64,3 +63,57 @@ CSE_350_FinalProj/
 └── templates/                 # Frontend HTML files
     ├── index.html             # FR1: The QR Code Scanner page (with camera fallback)
     └── student-info.html      # FR2: Student Information Form and Submission
+```
+
+## 🚀 Getting Started & Config Setup
+We aren't pushing our actual MySQL passwords to GitHub. Before you run the app, you need to create your own local config file so it connects to your database.
+
+### 1. Create your config file
+Duplicate the 
+config_example.py
+ file in the main folder and rename the copy to exactly config.py.
+
+### 2. Add your password
+Open config.py and replace the placeholder with your own local MySQL root password.
+
+``` python
+db_config = {
+    'host': 'localhost',
+    'user': 'root',
+    'password': 'YOUR_PASSWORD_HERE', # Put your MySQL password here
+    'database': 'qr_attendance'
+}
+```
+
+### 3. Install Required Packages & Libraries Using Terminal
+Before running the app, you need to install the required Python libraries. Open your terminal in the project folder and run this command:
+
+```text
+pip install -r requirements.txt
+```
+```text
+pip install qrcode[pil]
+```
+
+### 4. Run the Application
+Make sure you already ran schema.sql and sample_data.sql in Workbench to set up your database. Then, start the server by running:
+
+``` text
+python app.py
+```
+
+Open your browser and navigate to http://127.0.0.1:5000.
+
+### 🎮 How to Demo the Application
+
+Generate the QR Code: Go to http://127.0.0.1:5000/generate-qr
+. This dynamically pulls the active token from the database and renders a QR code. (Display this on your phone or a second monitor).
+
+**1.Scan**: Go to http://127.0.0.1:5000/ and scan the QR code using your webcam. (If you don't have a camera, click the green "Simulate Scan" fallback button).
+
+**2.Submit**: On the student form, click "Fill Sample Student" and hit Submit. You will see a green success message.
+
+**3.Test Duplication (NFR4)**: Click Submit again. The system will block it and say "You are already checked in for this session!"
+
+**4.Reset Database**: Click the "Reset Demo" button on the form. This sends a delete request to the database so you can run the demo over and over again.
+
