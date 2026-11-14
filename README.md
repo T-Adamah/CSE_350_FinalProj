@@ -3,6 +3,8 @@
 **CSE 350 - Introduction to Software Engineering (Mid-Semester Demo)**
 *A web-based attendance concept using class QR codes, session timing, and location checks to record attendance and support instructor reports.*
 
+## MAKE SURE TO READ DB_SETUP.md & REQ.txt
+
 **Team Members:**
 *   **Brandon Cleveland** | Database Engineer
 *   **Tey Adamah** | Software Engineer
@@ -37,6 +39,7 @@ Our system follows a modern web application architecture:
 *   **Backend:** Python with Flask.
 *   **Frontend:** HTML5, CSS3, JavaScript (using `html5-qrcode` for camera access).
 *   **Database:** MySQL Community Server.
+
 
 ---
 
