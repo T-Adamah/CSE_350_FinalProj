@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Attendance Scanner</title>
+    <!-- This library gives us the camera scanning functionality -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; background-color: #f4f5f1; padding: 20px; }
+        .container { max-width: 500px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        #reader { width: 100%; margin-bottom: 20px; border-radius: 10px; overflow: hidden; min-height: 250px; background: #000; }
+        .status-box { margin-top: 15px; padding: 15px; border-radius: 5px; font-weight: bold; background: #e9ecef; color: #333; }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .fallback-btn { margin-top: 15px; background-color: #176547; color: white; border: none; padding: 12px; width: 100%; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 16px; }
+        .fallback-btn:hover { background-color: #104e36; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>Scan Class QR Code</h2>
+    <p>Point your camera at the QR code displayed in class.</p>
+
+    <!-- The camera feed shows up here -->
+    <div id="reader"></div>
+    <div id="status" class="status-box">Initializing camera...</div>
+
+    <!-- We added this button just in case the computer doesn't have a webcam -->
+    <button class="fallback-btn" onclick="simulateScan()">Simulate Scan (No Camera)</button>
+</div>
+
+<script>
+    // Fire up the camera scanner library
+    const html5QrCode = new Html5Qrcode("reader");
+    const statusDiv = document.getElementById("status");
+    let isScanning = false;
+
+    // This function starts the webcam
+    function startScanner() {
+        if (isScanning) return;
+        html5QrCode.start(
+            { facingMode: "environment" }, // Tells it to use the back camera on phones
+            { fps: 10, qrbox: { width: 250, height: 250 } },
+            (decodedText) => {
+                // This part runs the second it actually reads a QR code
+                isScanning = true;
+                statusDiv.className = "status-box";
+                statusDiv.innerText = "QR Code detected! Validating...";
+                html5QrCode.stop().then(() => sendToBackend(decodedText));
+            }
+        ).catch(err => {
+            // If there's no camera, we show an error but the simulate button still works
+            statusDiv.className = "status-box error";
+            statusDiv.innerText = "Camera not found. Use the Simulate button below.";
+        });
+        isScanning = true;
+    }
+
+    // If they click the fallback button, we just use the known test token
+    function simulateScan() {
+        statusDiv.className = "status-box";
+        statusDiv.innerText = "Simulating QR Scan...";
+        const urlParams = new URLSearchParams(window.location.search);
+        const token = urlParams.get('token') || 'CSE350-20261109-SESSION1';
+        sendToBackend(token);
+    }
+
+    // Send the scanned text to our Python backend to see if it's real
+    function sendToBackend(qrToken) {
+        fetch('/api/scan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ qr_token: qrToken })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // If Python says it's valid, we redirect to the student form
+                statusDiv.className = "status-box success";
+                statusDiv.innerText = "Success! Redirecting...";
+                setTimeout(() => {
+                    window.location.href = `/student-info?session_id=${data.session_id}&qr_token=${data.qr_token}`;
+                }, 1000);
+            } else {
+                // If it's a fake code, show an error and restart the camera
+                statusDiv.className = "status-box error";
+                statusDiv.innerText = `Error: ${data.message}`;
+                isScanning = false;
+                setTimeout(startScanner, 3000);
+            }
+        });
+    }
+
+    // Runs the scanner as soon as the page loads
+    window.onload = startScanner;
+</script>
+</body>
+</html>
