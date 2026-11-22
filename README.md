@@ -3,7 +3,6 @@
 **CSE 350 - Introduction to Software Engineering (Semester Project)**
 *A web-based attendance concept using class QR codes, session timing, and location checks to record attendance and support instructor reports.*
 
-
 **Team Members:**
 *   **Brandon Cleveland** | Database Engineer
 *   **Tey Adamah** | Software Engineer
@@ -25,6 +24,7 @@ The student workflow is designed to be **scan-first, identify-second**:
 ### Core Requirements Implemented
 *   **FR1-FR6:** Core scan-first attendance flow (QR Scan, Info Entry, Session/Time Validation, Location Check, and Record Creation).
 *   **FR7:** Instructor attendance view (Dashboard integration).
+*   **FR8:** Attendance reports (CSV export).
 *   **NFR4:** Reliability – Prevent duplicate attendance for the same student/session using database unique constraints.
 *   **NFR1 & NFR3:** Usability and Privacy – Simple check-in flow, collecting only the minimum data required.
 
@@ -38,7 +38,6 @@ Our system follows a modern web application architecture:
 *   **Backend:** Python with Flask.
 *   **Frontend:** HTML5, CSS3, JavaScript (using `html5-qrcode` for camera access).
 *   **Database:** MySQL Community Server.
-
 
 ---
 
@@ -61,8 +60,9 @@ CSE_350_FinalProj/
 │
 └── templates/                 # Frontend HTML files
     ├── index.html             # FR1: The QR Code Scanner page (with camera fallback)
-    └── student-info.html      # FR2: Student Information Form and Submission
-```
+    ├── student-info.html      # FR2: Student Information Form and Submission
+    └── dashboard.html         # FR7/FR8: Real-time Instructor Dashboard & CSV Export
+   ``` 
 
 ## 🚀 Getting Started & Config Setup
 We aren't pushing our actual MySQL passwords to GitHub. Before you run the app, you need to create your own local config file so it connects to your database.
@@ -105,14 +105,15 @@ Open your browser and navigate to http://127.0.0.1:5000.
 
 ### 🎮 How to Demo the Application
 
-Generate the QR Code: Go to http://127.0.0.1:5000/generate-qr
-. This dynamically pulls the active token from the database and renders a QR code. (Display this on your phone or a second monitor).
+**1. Generate the QR Code:** Go to http://127.0.0.1:5000/generate-qr. This dynamically pulls the active token from the database and renders a QR code. (Display this on your phone or a second monitor).
 
-**1.Scan**: Go to http://127.0.0.1:5000/ and scan the QR code using your webcam. (If you don't have a camera, click the green "Simulate Scan" fallback button).
+**2. Scan:** Go to http://127.0.0.1:5000/ and scan the QR code using your webcam. (If you don't have a camera, click the green "Simulate Scan" fallback button).
 
-**2.Submit**: On the student form, click "Fill Sample Student" and hit Submit. You will see a green success message.
+**3. Submit:** On the student form, click "Fill Sample Student" and hit Submit. You will see a green success message.
 
-**3.Test Duplication (NFR4)**: Click Submit again. The system will block it and say "You are already checked in for this session!"
+**4. Test Duplication (NFR4):** Click Submit again. The system will block it and say "You are already checked in for this session!"
 
-**4.Reset Database**: Click the "Reset Demo" button on the form. This sends a delete request to the database so you can run the demo over and over again.
+**5. Reset Database:** Click the "Reset Demo" button on the form. This sends a delete request to the database so you can run the demo over and over again.
+
+**6. View Instructor Dashboard:** Go to http://127.0.0.1:5000/dashboard. (Keep this open on a second monitor or split-screen to show real-time updates as students check in!). Click the green "Download CSV Report" button to export the attendance data.
 

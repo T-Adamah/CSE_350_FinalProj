@@ -1,78 +1,62 @@
-from flask import Flask, render_template, request, jsonify, send_file
+from flask import Flask, render_template, request, jsonify, send_file, Response
 import mysql.connector
 from datetime import datetime
 import qrcode
-from io import BytesIO
+from io import BytesIO, StringIO
+import csv  # Added for CSV export
 from config import db_config
 
-# Set up the main Flask app so we can run our server
 app = Flask(__name__)
 
 
-
-# Helper function so we don't have to keep rewriting the connection code
 def get_db_connection():
     return mysql.connector.connect(**db_config)
 
 
-# --- ROUTES ---
-
-# This just loads the scanner page when you go to the homepage
 @app.route('/')
 def home():
     return render_template('index.html')
 
 
-# This generates the QR code on the fly based on whatever is active in the database
 @app.route('/generate-qr')
 def generate_qr():
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-
-        # Ask the database: "What is the active QR token right now?"
         cursor.execute("SELECT qr_token FROM QRCodeSessions WHERE is_active = TRUE LIMIT 1")
         qr_data = cursor.fetchone()
 
         if not qr_data:
             return "No active QR session found in database.", 404
 
-        # Take that token and draw a QR code image
         token = qr_data['qr_token']
         qr = qrcode.QRCode(version=1, box_size=10, border=5)
         qr.add_data(token)
         qr.make(fit=True)
         img = qr.make_image(fill_color="black", back_color="white")
 
-        # Save the image in memory and send it straight to the browser
         buf = BytesIO()
         img.save(buf)
         buf.seek(0)
         return send_file(buf, mimetype='image/png')
     finally:
-        # Always close the database connection when we're done
         if 'cursor' in locals(): cursor.close()
         if 'conn' in locals() and conn.is_connected(): conn.close()
 
 
-# When the frontend scans a code, it sends the text here to see if it's legit
 @app.route('/api/scan', methods=['POST'])
 def scan_qr():
     data = request.json
     qr_token = data.get('qr_token')
-
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-
-        # Check if this token exists in our database and is actually active
         cursor.execute("SELECT session_id FROM QRCodeSessions WHERE qr_token = %s AND is_active = TRUE", (qr_token,))
         qr_data = cursor.fetchone()
 
         if not qr_data:
             return jsonify({"success": False, "message": "Invalid or inactive QR Code"}), 400
 
-        # If it's valid, send the session ID back to the frontend so it can redirect
         return jsonify({"success": True, "session_id": qr_data['session_id'], "qr_token": qr_token})
     except Exception as e:
         return jsonify({"success": False, "message": str(e)}), 500
@@ -81,7 +65,6 @@ def scan_qr():
         if 'conn' in locals() and conn.is_connected(): conn.close()
 
 
-# This loads the student form page and passes the session details into the URL
 @app.route('/student-info')
 def student_info():
     session_id = request.args.get('session_id')
@@ -89,7 +72,6 @@ def student_info():
     return render_template('student-info.html', session_id=session_id, qr_token=qr_token)
 
 
-# This is where the magic happens - saving the actual attendance record
 @app.route('/api/submit-attendance', methods=['POST'])
 def submit_attendance():
     data = request.json
@@ -103,8 +85,6 @@ def submit_attendance():
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
 
-        # 1. CHECK THE TIME (FR4)
-        # We look up the class start and end times from the database
         cursor.execute("""
             SELECT cs.start_time, cs.end_time 
             FROM ClassSessions cs 
@@ -116,7 +96,6 @@ def submit_attendance():
         if not session:
             return jsonify({"success": False, "message": "Session not found."}), 400
 
-        # Compare the current time to the class time window
         now = datetime.now().time()
         start = (datetime.min + session['start_time']).time()
         end = (datetime.min + session['end_time']).time()
@@ -125,25 +104,19 @@ def submit_attendance():
             return jsonify({"success": False,
                             "message": f"You are outside the allowed time window ({start.strftime('%I:%M %p')} - {end.strftime('%I:%M %p')})."}), 400
 
-        # 2. CHECK LOCATION (FR5)
-        # For this demo, we are just simulating this as "true" because we don't have GPS setup yet
         location_verified = True
 
-        # 3. ADD THE STUDENT TO THE DATABASE IF THEY DON'T EXIST YET (FR2)
         cursor.execute("SELECT student_id FROM Students WHERE student_id = %s", (student_id,))
         if not cursor.fetchone():
             cursor.execute("INSERT INTO Students (student_id, first_name, last_name) VALUES (%s, %s, %s)",
                            (student_id, first_name, last_name))
             conn.commit()
 
-        # 4. PREVENT DOUBLE CHECK-INS (NFR4)
-        # See if this student already has a record for this specific session
         cursor.execute("SELECT attendance_id FROM Attendance WHERE student_id = %s AND session_id = %s",
                        (student_id, session_id))
         if cursor.fetchone():
             return jsonify({"success": False, "message": "You are already checked in for this session!"}), 400
 
-        # 5. SAVE THE ATTENDANCE RECORD (FR6)
         cursor.execute("""
             INSERT INTO Attendance (student_id, session_id, checkin_time, attendance_status, location_verified, qr_verified)
             VALUES (%s, %s, NOW(), 'Present', %s, TRUE)
@@ -160,7 +133,6 @@ def submit_attendance():
         if 'conn' in locals() and conn.is_connected(): conn.close()
 
 
-# This is our special button to delete the test data so we can demo the app again
 @app.route('/api/reset-demo', methods=['POST'])
 def reset_demo():
     data = request.json
@@ -170,7 +142,6 @@ def reset_demo():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        # Just delete the specific student's attendance for this session
         cursor.execute("DELETE FROM Attendance WHERE student_id = %s AND session_id = %s", (student_id, session_id))
         conn.commit()
         return jsonify({"success": True, "message": "Database record deleted."})
@@ -182,6 +153,89 @@ def reset_demo():
         if 'conn' in locals() and conn.is_connected(): conn.close()
 
 
-# Start the server!
+# NEW ROUTES FOR INSTRUCTOR DASHBOARD (FR7/FR8)
+
+
+@app.route('/dashboard')
+def dashboard():
+    # This just loads the empty dashboard page
+    return render_template('dashboard.html')
+
+
+@app.route('/api/dashboard-data')
+def get_dashboard_data():
+    # This API fetches the live data to display in the table
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        query = """
+            SELECT
+                s.student_id,
+                s.first_name,
+                s.last_name,
+                a.checkin_time,
+                a.attendance_status
+            FROM Attendance a
+            JOIN Students s ON a.student_id = s.student_id
+            WHERE a.session_id = 1
+            ORDER BY a.checkin_time DESC
+        """
+        cursor.execute(query)
+        records = cursor.fetchall()
+
+        # Format the timestamp so it looks nice in the table
+        for record in records:
+            if record['checkin_time']:
+                record['checkin_time'] = record['checkin_time'].strftime('%Y-%m-%d %I:%M:%S %p')
+
+        return jsonify(records)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    finally:
+        if 'cursor' in locals(): cursor.close()
+        if 'conn' in locals() and conn.is_connected(): conn.close()
+
+
+@app.route('/api/export-csv')
+def export_csv():
+    # This handles the FR8 Requirement: Exporting the report
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+
+        query = """
+            SELECT s.student_id, s.first_name, s.last_name, a.checkin_time, a.attendance_status
+            FROM Attendance a
+            JOIN Students s ON a.student_id = s.student_id
+            WHERE a.session_id = 1
+            ORDER BY a.checkin_time DESC
+        """
+        cursor.execute(query)
+        records = cursor.fetchall()
+
+        # Use StringIO instead of BytesIO because CSV data is text
+        output = StringIO()
+        writer = csv.writer(output, quoting=csv.QUOTE_MINIMAL)
+        writer.writerow(['Student ID', 'First Name', 'Last Name', 'Check-in Time', 'Status'])
+
+        for row in records:
+            writer.writerow(row)
+
+        output.seek(0)
+
+        # Encode the text to bytes and send it as a download
+        return Response(
+            output.getvalue().encode('utf-8'),
+            mimetype="text/csv",
+            headers={"Content-disposition": "attachment; filename=attendance_report.csv"}
+        )
+    except Exception as e:
+        return str(e), 500
+    finally:
+        if 'cursor' in locals(): cursor.close()
+        if 'conn' in locals() and conn.is_connected(): conn.close()
+
+
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
