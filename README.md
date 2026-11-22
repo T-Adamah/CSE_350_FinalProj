@@ -1,6 +1,6 @@
 # 📱 QR Code Student Attendance System
 
-**CSE 350 - Introduction to Software Engineering (Mid-Semester Demo)**
+**CSE 350 - Introduction to Software Engineering (Semester Project)**
 *A web-based attendance concept using class QR codes, session timing, and location checks to record attendance and support instructor reports.*
 
 
@@ -52,7 +52,6 @@ CSE_350_FinalProj/
 ├── .gitignore                 # Prevents local files and env from uploading
 ├── requirements.txt           # Python dependencies
 ├── README.md                  # Main project documentation (This file)
-├── DATABASE_SETUP.md          # Step-by-step config setup guide for groupmates
 │
 ├── database/                  # MySQL Database files
 │   ├── schema.sql             # Creates the database and tables
