@@ -1,9 +1,31 @@
 import pytest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 from werkzeug.security import generate_password_hash
 import app as app_module
 
 app = app_module.app
+
+def test_time_window_uses_configured_local_utc_offset():
+    start = timedelta(hours=9)
+    end = timedelta(hours=10)
+    now_utc = datetime(2026, 11, 23, 14, 30, tzinfo=timezone.utc)
+
+    assert app_module.is_within_time_window(start, end, 300, now_utc)
+
+def test_time_window_rejects_time_outside_configured_local_window():
+    start = timedelta(hours=9)
+    end = timedelta(hours=10)
+    now_utc = datetime(2026, 11, 23, 15, 30, tzinfo=timezone.utc)
+
+    assert not app_module.is_within_time_window(start, end, 300, now_utc)
+
+def test_time_window_supports_sessions_crossing_midnight():
+    start = timedelta(hours=23)
+    end = timedelta(hours=1)
+    now_utc = datetime(2026, 11, 24, 5, 30, tzinfo=timezone.utc)
+
+    assert app_module.is_within_time_window(start, end, 300, now_utc)
 
 @pytest.fixture
 def client():

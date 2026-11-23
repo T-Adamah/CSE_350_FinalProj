@@ -1,6 +1,6 @@
 from flask import Flask, render_template, request, jsonify, send_file, Response, session, redirect, url_for
 import mysql.connector
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import qrcode
 from io import BytesIO, StringIO
 import csv
@@ -39,6 +39,20 @@ def calculate_distance(lat1, lon1, lat2, lon2):
     a = math.sin(delta_phi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda / 2.0) ** 2
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
     return R * c
+
+def is_within_time_window(start_time, end_time, utc_offset_minutes, now_utc=None):
+    offset = int(utc_offset_minutes)
+    if not -840 <= offset <= 840:
+        raise ValueError("Invalid UTC offset.")
+
+    current_utc = now_utc or datetime.now(timezone.utc)
+    local_now = (current_utc + timedelta(minutes=-offset)).time()
+    start = (datetime.min + start_time).time()
+    end = (datetime.min + end_time).time()
+
+    if start <= end:
+        return start <= local_now <= end
+    return local_now >= start or local_now <= end
 
 # --- PUBLIC ROUTES (Students) ---
 @app.route('/')
@@ -80,17 +94,19 @@ def submit_attendance():
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute("""
-            SELECT cs.start_time, cs.end_time, cs.classroom_lat, cs.classroom_lng, cs.location_radius_meters 
+            SELECT cs.start_time, cs.end_time, cs.utc_offset_minutes,
+                   cs.classroom_lat, cs.classroom_lng, cs.location_radius_meters
             FROM ClassSessions cs JOIN QRCodeSessions qr ON cs.session_id = qr.session_id WHERE qr.qr_token = %s
         """, (qr_token,))
         session_data = cursor.fetchone()
 
         if not session_data: return jsonify({"success": False, "message": "Session not found."}), 400
 
-        now = datetime.now().time()
-        start = (datetime.min + session_data['start_time']).time()
-        end = (datetime.min + session_data['end_time']).time()
-        if not (start <= now <= end):
+        if not is_within_time_window(
+            session_data['start_time'],
+            session_data['end_time'],
+            session_data['utc_offset_minutes'],
+        ):
             return jsonify({"success": False, "message": "You are outside the allowed time window."}), 400
 
         if not student_lat or not student_lng:
@@ -243,6 +259,13 @@ def create_session():
     radius = data.get('radius')
     lat = data.get('lat')
     lng = data.get('lng')
+    utc_offset_minutes = data.get('utc_offset_minutes')
+    try:
+        utc_offset_minutes = int(utc_offset_minutes)
+        if not -840 <= utc_offset_minutes <= 840:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({"error": "A valid local time zone offset is required."}), 400
 
     try:
         conn = get_db_connection()
@@ -256,9 +279,12 @@ def create_session():
 
         # Create the new Class Session
         cursor.execute("""
-            INSERT INTO ClassSessions (course_id, session_date, start_time, end_time, classroom_location, location_radius_meters, classroom_lat, classroom_lng)
-            VALUES (1, CURDATE(), %s, %s, %s, %s, %s, %s)
-        """, (start_time, end_time, location_name, radius, lat, lng))
+            INSERT INTO ClassSessions (
+                course_id, session_date, start_time, end_time, classroom_location,
+                location_radius_meters, classroom_lat, classroom_lng, utc_offset_minutes
+            )
+            VALUES (1, CURDATE(), %s, %s, %s, %s, %s, %s, %s)
+        """, (start_time, end_time, location_name, radius, lat, lng, utc_offset_minutes))
         new_session_id = cursor.lastrowid
 
         # Generate the QR Token

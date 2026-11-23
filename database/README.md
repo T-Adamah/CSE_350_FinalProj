@@ -26,6 +26,7 @@ The first name, last name, and student ID identify the submitted attendance reco
 | `schema.sql` | Creates the `qr_attendance` database, tables, keys, relationships, and constraints. |
 | `sample_data.sql` | Inserts sample instructor, course, class session, QR session, student, and attendance records. |
 | `migrate_local_schema.sql` | Adds login and classroom-coordinate columns to an existing local database. Run once only when upgrading an older schema. |
+| `add_session_timezone_offset.sql` | Adds the local UTC offset used to evaluate a class session's configured time window. Run once against an existing Render database. |
 | `queries.sql` | Contains tested queries for QR lookup, class-session lookup, duplicate checks, attendance views, and instructor reports. |
 | `QR_Attendance_ER_Model.mwb` | MySQL Workbench model containing the EER diagram. |
 | `QR_Attendance_ER_Diagram.pdf` | Exported ER diagram for documentation and presentations. |
@@ -72,6 +73,7 @@ Stores each individual course meeting.
 - `location_radius_meters`
 - `classroom_lat`
 - `classroom_lng`
+- `utc_offset_minutes`
 - `created_at`
 
 ### `QRCodeSessions`
@@ -128,6 +130,8 @@ SECRET_KEY=use-a-random-local-secret
 ```
 
 Do not commit `.env`. After changing it, restart the Flask application.
+
+On Render, select the configured database (for example, `defaultdb`) and run `add_session_timezone_offset.sql` once after adding the classroom GPS columns. Create a new class session after deploying the update so it records the instructor browser's local UTC offset; existing sessions retain the default offset.
 
 Sample-data inserts are dependency ordered: instructor, course, class session, QR session, student, then attendance.
 

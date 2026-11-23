@@ -40,6 +40,7 @@ CREATE TABLE ClassSessions (
     location_radius_meters INT,
     classroom_lat DECIMAL(10, 7),
     classroom_lng DECIMAL(10, 7),
+    utc_offset_minutes SMALLINT NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_sessions_course

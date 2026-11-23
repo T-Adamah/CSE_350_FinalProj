@@ -118,7 +118,7 @@ DB_NAME=qr_attendance
 SECRET_KEY=<random secret>
 ```
 
-Render must be able to connect to the MySQL host. If that database has an older schema, apply `database/migrate_local_schema.sql` to it once before testing instructor login or starting a class session. The Render site uses HTTPS, which allows phone browsers to request GPS permission.
+Render must be able to connect to the MySQL host. If that database has an older schema, apply the needed migrations in `database/migrate_local_schema.sql`, the classroom-coordinate SQL from the earlier setup, and `database/add_session_timezone_offset.sql` before testing. Create a new class session after deploying; it stores the instructor browser's local UTC offset so attendance uses the configured local time window even though Render runs in UTC. The Render site uses HTTPS, which allows phone browsers to request GPS permission.
 
 ### 🎮 How to Demo the Application
 

@@ -145,7 +145,8 @@
           location_name: document.getElementById('location_name').value,
           radius: document.getElementById('radius').value,
           lat: classroomLat,
-          lng: classroomLng
+          lng: classroomLng,
+          utc_offset_minutes: new Date().getTimezoneOffset()
       };
 
       fetch('/api/create-session', {
