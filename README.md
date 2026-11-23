@@ -30,6 +30,7 @@ Student names and IDs are entered for attendance identification; they are not ve
 * **FR8:** CSV export for the active session.
 * **NFR4:** A database unique constraint prevents duplicate attendance for the same student/session.
 * **Time-zone support:** New sessions store the instructor browser's UTC offset, so time checks work when the server runs in UTC.
+* **Check-in timestamps:** Recorded from UTC and displayed as the class session's local time, independent of the database server's timezone.
 * **Student details:** Submitted names are trimmed and saved as a snapshot on each attendance record, so later check-ins cannot rewrite older reports.
 * **Instructor accounts:** Instructors can register with their own email/password; courses and active sessions are scoped to the signed-in instructor.
 * **Developer console:** A separate environment-configured administrator login protects developer status/reset/end-session tools on both local and hosted instances.
@@ -116,6 +117,8 @@ Keep `.env` private; it is ignored by Git. **Never copy database passwords or `S
 For an existing database, do not rerun `schema.sql`. Check which columns it already has before applying a one-time migration. To disable the legacy sample instructor while retaining its course/session history, select the intended schema (`qr_attendance` locally or `defaultdb` on Render) and run `database/disable_demo_instructor.sql` once.
 
 Before deploying this version to an existing database, apply `database/add_attendance_name_snapshot.sql` once if the attendance name columns are missing. It backfills old attendance names and allows the legacy student-name columns to be null; do not apply it to a fresh schema or run it twice.
+
+New check-in times use the session's saved local UTC offset. Existing attendance timestamps are not rewritten and may still reflect the database timezone used when they were recorded.
 
 ### 3. Install the Python packages
 

@@ -15,6 +15,7 @@ Verify the end-to-end attendance workflow and the most important failure conditi
 * Check-ins use the entered student details and the session tied to the QR token.
 * Names are snapshotted per attendance row; a later check-in does not rewrite an older report.
 * Session time checks honor the instructor's saved local UTC offset, including sessions crossing midnight.
+* Check-in timestamps are based on UTC and recorded in the session's configured local time, regardless of the database server timezone.
 * Check-ins enforce QR expiry, required student fields, classroom radius, and duplicate protection.
 * Dashboard and CSV reporting return the active session's attendance.
 * State-changing instructor/admin requests require CSRF tokens, and developer APIs require separate administrator authentication.
@@ -33,6 +34,7 @@ Run these checks against the environment being demonstrated. For online testing,
 | **TC-04** | FR2 | Preserve submitted names per session | Use an ID already present in `Students`, enter a different name, and complete a new check-in. | The submitted name appears for this attendance record without changing names shown for earlier sessions. |
 | **TC-05** | NFR4 | Prevent duplicate check-in | Submit the same student ID a second time for the same active session. | The app rejects the second submission with an already-checked-in message; only one attendance row exists. |
 | **TC-06** | FR4 | Enforce configured session times | Create a session with a time window that includes the current local time and check in; then try a separate session when outside its window. | The in-window check-in is accepted; the out-of-window check-in is rejected. |
+| **TC-06a** | Time-zone handling | Match check-in time to session local time | Create a session in a timezone different from the database server and submit a check-in. | Dashboard/CSV check-in time matches the instructor's session-local clock, not the database server clock. |
 | **TC-07** | FR5 | Enforce the classroom radius | With GPS enabled, try a check-in near the captured classroom location and another outside the configured radius. | The nearby check-in passes location validation; the distant one is rejected. |
 | **TC-08** | FR5 | Browser GPS permissions | On the Render HTTPS site, allow location access and submit the form. | Browser location is provided. A plain-HTTP LAN URL may be blocked by the browser even when device GPS is on. |
 | **TC-09** | FR7 | Protect the instructor dashboard | Open `/dashboard` in a signed-out browser session. | The app redirects to instructor login. |
@@ -58,6 +60,7 @@ The automated suite covers:
 | Test coverage | What it verifies |
 | :--- | :--- |
 | Time-window conversion | A configured local UTC offset is applied correctly. |
+| Local check-in timestamp | Check-in insert uses UTC as its clock source and applies the saved session offset. |
 | Outside-window rejection | A time outside the configured range is rejected. |
 | Overnight session | A time range spanning midnight is handled correctly. |
 | Dynamic attendance values | Submitted, trimmed name is stored on the attendance row, and session ID comes from the QR token rather than the browser-supplied ID. |

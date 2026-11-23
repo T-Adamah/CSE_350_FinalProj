@@ -92,7 +92,7 @@ Connects a student to a class session and stores the attendance result.
 - `student_id` foreign key
 - `session_id` foreign key
 - `first_name` and `last_name` as submitted for this check-in
-- `checkin_time`
+- `checkin_time` as the local wall-clock time for the associated class session (calculated from UTC with that session's saved offset)
 - `attendance_status`
 - `location_verified`
 - `qr_verified`
@@ -133,7 +133,7 @@ SECRET_KEY=use-a-random-local-secret
 
 Do not commit `.env`. After changing it, restart the Flask application.
 
-On Render, select the configured database (`defaultdb`) before running any migration. Apply only migrations for columns that are actually missing. The timezone and attendance-name migrations are one-time; create a new class session after deploying the timezone update so it records the instructor browser's local UTC offset. Never copy local schema credentials into the live service.
+On Render, select the configured database (`defaultdb`) before running any migration. Apply only migrations for columns that are actually missing. The timezone and attendance-name migrations are one-time; create a new class session after deploying the timezone update so it records the instructor browser's local UTC offset. Check-in timestamps use UTC as their source and are stored using the session's local offset, independent of the database server timezone. Never copy local schema credentials into the live service.
 
 ## Backend integration guidance
 

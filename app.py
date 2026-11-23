@@ -243,8 +243,18 @@ def submit_attendance():
                     student_id, session_id, first_name, last_name, checkin_time,
                     attendance_status, location_verified, qr_verified
                 )
-                VALUES (%s, %s, %s, %s, NOW(), 'Present', TRUE, TRUE)
-            """, (student_id, session_id, first_name, last_name))
+                VALUES (
+                    %s, %s, %s, %s,
+                    DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s MINUTE),
+                    'Present', TRUE, TRUE
+                )
+            """, (
+                student_id,
+                session_id,
+                first_name,
+                last_name,
+                session_data['utc_offset_minutes'],
+            ))
         except IntegrityError as error:
             if error.errno != 1062:
                 raise

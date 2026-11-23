@@ -34,7 +34,7 @@ def test_attendance_saves_submitted_details_to_session_and_uses_qr_session(clien
             'session_id': 42,
             'start_time': timedelta(hours=9),
             'end_time': timedelta(hours=10),
-            'utc_offset_minutes': 0,
+            'utc_offset_minutes': 300,
             'classroom_lat': None,
             'classroom_lng': None,
             'location_radius_meters': 100,
@@ -63,7 +63,9 @@ def test_attendance_saves_submitted_details_to_session_and_uses_qr_session(clien
     assert student_insert.args[1] == ('12345678',)
     attendance_insert = cursor.execute.call_args_list[3]
     assert 'first_name, last_name' in attendance_insert.args[0]
-    assert attendance_insert.args[1] == ('12345678', 42, 'Alex', 'Rivera')
+    assert 'UTC_TIMESTAMP()' in attendance_insert.args[0]
+    assert 'DATE_SUB' in attendance_insert.args[0]
+    assert attendance_insert.args[1] == ('12345678', 42, 'Alex', 'Rivera', 300)
     connection.commit.assert_called_once()
 
 def test_attendance_rejects_invalid_student_details(client):

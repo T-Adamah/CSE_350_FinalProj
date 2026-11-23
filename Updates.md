@@ -22,6 +22,8 @@ Welcome to the release notes! This page highlights what’s new, what’s improv
 - Improved QR validation so expired or inactive codes can’t be used to check in.
 - Fixed check-ins to use the student details entered for that session instead of stale sample information.
 - Improved duplicate check-in handling and validation of submitted details and location.
+- Fixed check-in timestamps to use the class session’s local time instead of the database server’s timezone.
+- This timestamp correction applies to new check-ins; previously recorded attendance times are left unchanged.
 - Improved the phone check-in experience and clarified that GPS requires a supported, secure browser connection.
 
 ### 📌 Current limitations
