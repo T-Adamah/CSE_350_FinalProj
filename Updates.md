@@ -15,6 +15,8 @@ Welcome to the release notes! This page highlights what’s new, what’s improv
 - **Instructor accounts:** Create an account and sign in to set up sessions, monitor attendance, and download reports.
 - **Attendance reports:** View check-ins on a refreshing dashboard or export them as a CSV file.
 - **Separate class records:** Instructors see attendance for their own classes, and submitted names stay with the session where they were entered.
+- **Developer console:** Authorized maintainers can inspect and manage the live active session through separately configured credentials.
+- **Security hardening:** Instructor passwords are hashed, state-changing forms require CSRF validation, CSV text is protected from spreadsheet formulas, and dashboard content is rendered safely.
 
 ### 🛠️ Improvements & fixes
 

@@ -20,7 +20,7 @@ Verify the end-to-end attendance workflow and the most important failure conditi
 * Dashboard and CSV reporting return the active session's attendance.
 * State-changing instructor/admin requests require CSRF tokens, and developer APIs require separate administrator authentication.
 
-Most tests use mocked database connections. `test_valid_qr_scan` connects to the configured MySQL database and requires an active, unexpired QR session; it is skipped if none exists.
+Most tests use mocked database connections. `test_valid_qr_scan` connects to the configured MySQL database and requires an active, unexpired QR session; it is skipped if the database is unavailable or no active session exists.
 
 ## 2. Manual Test Cases (User Acceptance Testing)
 
@@ -73,7 +73,7 @@ The automated suite covers:
 | Home and login pages | Public pages return HTTP 200. |
 | Protected dashboard | A signed-out request is redirected. |
 | Invalid QR scan | A fake token returns HTTP 400. |
-| Active QR scan | A token from the configured database is accepted; test skips if no active token exists. |
+| Active QR scan | A token from the configured database is accepted; test skips when MySQL is unavailable or no active token exists. |
 
 ## 4. Database and Environment Test Notes
 

@@ -179,7 +179,7 @@ The current deployment supports one configured developer login. The project main
 ### 🧰 Tools Running the Live Version
 
 * **Web hosting:** Render Web Service running the Flask application with Gunicorn.
-* **Source and deployed code:** GitHub `Dynamic-System` branch.
+* **Source and deployed code:** GitHub `ver-1.0` branch.
 * **Database hosting:** Aiven for MySQL, using the online `defaultdb` database.
 * **Public website:** [https://qr-code-attendance-sys.onrender.com](https://qr-code-attendance-sys.onrender.com)
 * **Secure connection:** Render provides HTTPS for the website, which supports geolocation requests from phone browsers.

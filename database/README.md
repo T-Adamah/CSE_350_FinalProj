@@ -191,4 +191,5 @@ The current design stores a location-verification result rather than a student's
 - Duplicate-attendance protection tested
 - QR and class-session lookup tested
 - Instructor attendance queries tested
+- Instructor ownership and attendance-name snapshots tested
 - ER diagram created and exported
