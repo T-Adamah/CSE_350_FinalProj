@@ -66,9 +66,6 @@
         <button type="submit" id="submit-btn">Submit Attendance</button>
       </form>
 
-      <!-- THIS BUTTON ONLY SHOWS UP IF YOU ADD ?dev=true TO THE URL -->
-      <button id="dev-btn" style="display: none; background: #b91c1c; margin-top: 10px;" onclick="devBypass()">Developer: Bypass GPS</button>
-
       <div class="status" id="status" role="status" aria-live="polite" aria-atomic="true"></div>
     </section>
   </main>
@@ -77,11 +74,6 @@
     const urlParams = new URLSearchParams(window.location.search);
     const sessionId = urlParams.get('session_id');
     const qrToken = urlParams.get('qr_token');
-
-    // Show the dev button only if ?dev=true is in the URL
-    if (urlParams.get('dev') === 'true') {
-        document.getElementById('dev-btn').style.display = 'block';
-    }
 
     const form = document.querySelector('#checkin');
     const first = document.querySelector('#first');
@@ -119,10 +111,11 @@
             showStatus('success', 'Attendance Recorded', 'You have been marked present.');
             form.reset();
         } else {
-            showStatus('duplicate', 'Check-in Failed', data.message);
+            const duplicate = data.message.includes('already checked in');
+            showStatus(duplicate ? 'duplicate' : 'error', 'Check-in Failed', data.message);
         }
       })
-      .catch(err => {
+      .catch(() => {
         submitBtn.innerText = "Submit Attendance";
         submitBtn.disabled = false;
         showStatus('error', 'Network Error', 'Could not connect to server.');
@@ -147,15 +140,6 @@
       }
     });
 
-    // Developer GPS bypass function
-    function devBypass() {
-      if (!first.value || !last.value || !student.value) {
-        alert("Please fill in the form fields first.");
-        return;
-      }
-      // Sends the exact classroom coordinates
-      sendData(40.7128, -74.0060);
-    }
   </script>
 </body>
 </html>

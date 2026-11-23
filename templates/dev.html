@@ -2,41 +2,85 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Developer Tools</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Developer Console</title>
   <style>
-    body { font-family: monospace; background: #1e1e1e; color: #d4d4d4; padding: 40px; }
-    .panel { max-width: 600px; margin: auto; background: #252526; padding: 30px; border-radius: 10px; border: 1px solid #444; }
-    h1 { color: #4ec9b0; margin-top: 0; }
-    button { background: #0e639c; color: white; border: none; padding: 12px 20px; margin: 10px 0; cursor: pointer; border-radius: 4px; font-size: 16px; width: 100%; }
-    button:hover { background: #1177bb; }
-    .danger { background: #a32a2a; }
-    .danger:hover { background: #c93a3a; }
-    #status { margin-top: 20px; padding: 10px; border-radius: 4px; background: #333; color: #ce9178; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; padding: 32px 18px; background: #101a17; color: #e7f2eb; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 760px; margin: auto; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    h1 { margin: 0; color: #79d9a8; }
+    .panel { margin-top: 24px; padding: 24px; background: #1b2923; border: 1px solid #40584a; border-radius: 14px; }
+    #status { color: #c8d8ce; }
+    button { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 8px; background: #176547; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+    button.danger { background: #a32a2a; }
+    button:hover { filter: brightness(1.12); }
+    form { margin: 0; }
+    .logout { width: auto; margin: 0; background: transparent; border: 1px solid #89b79d; }
+    a { color: #9dc9f2; }
   </style>
 </head>
 <body>
-  <div class="panel">
-    <h1>Developer Tools</h1>
-    <p>This page is hidden from normal users. Use it to quickly reset data during development.</p>
-
-    <button onclick="resetSession()" class="danger">Wipe Active Session Attendance</button>
-
-    <div id="status"></div>
-    <br>
-    <a href="/" style="color: #569cd6;">← Go to Student Scanner</a><br>
-    <a href="/dashboard" style="color: #569cd6;">← Go to Instructor Dashboard</a>
-  </div>
-
+  <main>
+    <header>
+      <h1>Developer Console</h1>
+      <form method="POST" action="{{ url_for('developer_logout') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <button class="logout" type="submit">Log Out</button>
+      </form>
+    </header>
+    <p>Restricted testing utilities for the configured developer administrator.</p>
+    <section class="panel" aria-labelledby="session-heading">
+      <h2 id="session-heading">Live Session Status</h2>
+      <div id="status" role="status" aria-live="polite">Loading session information…</div>
+      <button type="button" id="refresh">Refresh Status</button>
+      <button type="button" id="reset" class="danger">Delete Active Session Attendance</button>
+      <button type="button" id="end" class="danger">End Active QR Session</button>
+    </section>
+    <p><a href="/">← Attendance portal</a></p>
+  </main>
   <script>
-    function resetSession() {
-      if (!confirm("Are you sure you want to delete all attendance records for the CURRENT active session?")) return;
+    const status = document.getElementById('status');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 
-      fetch('/api/dev/reset-active-session', { method: 'POST' })
-        .then(res => res.json())
-        .then(data => {
-          document.getElementById('status').innerText = data.message;
-        });
+    async function refreshStatus() {
+      try {
+        const response = await fetch('/api/dev/status');
+        if (!response.ok) throw new Error('Status request failed.');
+        const data = await response.json();
+        if (!data.active_session) {
+          status.textContent = 'No active, unexpired QR session.';
+          return;
+        }
+        const active = data.active_session;
+        status.textContent = `${active.course_code} — ${active.course_name}; session ${active.session_id}; ${active.attendance_count} attendance record(s).`;
+      } catch {
+        status.textContent = 'Could not load session information.';
+      }
     }
+
+    async function runAction(path, promptText) {
+      if (!window.confirm(promptText)) return;
+      try {
+        const response = await fetch(path, {
+          method: 'POST',
+          headers: { 'X-CSRF-Token': csrfToken }
+        });
+        const data = await response.json();
+        status.textContent = data.message || 'Action completed.';
+        if (data.success) await refreshStatus();
+      } catch {
+        status.textContent = 'The action could not be completed.';
+      }
+    }
+
+    document.getElementById('refresh').addEventListener('click', refreshStatus);
+    document.getElementById('reset').addEventListener('click', () =>
+      runAction('/api/dev/reset-active-session', 'Permanently delete attendance for the active session?'));
+    document.getElementById('end').addEventListener('click', () =>
+      runAction('/api/dev/end-active-session', 'End the active QR session? Students will no longer be able to check in.'));
+    refreshStatus();
   </script>
 </body>
 </html>

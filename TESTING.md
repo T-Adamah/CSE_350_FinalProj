@@ -1,53 +1,103 @@
 # ⚙️ Software Testing Life Cycle (STLC) Documentation
 
 **Project:** QR Code Student Attendance System
-**Testing Phase:** Integration & System Testing
-**Environment:** Localhost (Flask 3.x, MySQL 8.x, Windows 11)
+**Testing Phase:** Integration and System Testing
+**Environment:** Flask, MySQL, Windows local development; Render Web Service for online checks
 
 ## 1. Test Plan
-The objective of this testing phase is to ensure that the core requirements (FR1-FR8) function correctly, that database integrity (NFR4) is maintained, and that security boundaries (Instructor Auth) cannot be bypassed.
 
-### 2. Manual Test Cases (User Acceptance Testing)
+Verify the end-to-end attendance workflow and the most important failure conditions:
 
-| Test ID | Requirement | Description | Steps to Execute | Expected Result | Actual Result | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **TC-01** | FR1, FR3 | Scan a valid, active QR code | 1. Start new session as instructor.<br>2. Scan QR code as student. | System accepts token and redirects to student form. | Token validated successfully; redirected to form. | **PASS** |
-| **TC-02** | FR3 | Scan an invalid QR code | 1. Go to scanner.<br>2. Scan a random QR code (e.g., a website URL). | System rejects code with "Invalid or inactive QR Code". | Blocked with appropriate error message. | **PASS** |
-| **TC-03** | NFR4 | Prevent Duplicate Attendance | 1. Check in successfully.<br>2. Submit the form again for the same session. | System blocks with "You are already checked in for this session!" | Database constraint caught the duplicate submission. | **PASS** |
-| **TC-04** | FR4 | Reject Check-in Outside Time Window | 1. In MySQL, change session end_time to 1 hour ago.<br>2. Try to check in. | System blocks with "You are outside the allowed time window." | Backend time validation blocked the submission. | **PASS** |
-| **TC-05** | FR5 | Reject Check-in Outside Location Radius | 1. Spoof GPS coordinates far away from classroom.<br>2. Submit form. | System blocks with "You are too far from the classroom." | Haversine formula calculated distance and blocked. | **PASS** |
-| **TC-06** | FR7 | Secure Instructor Dashboard | 1. Open Incognito window.<br>2. Try to access `/dashboard`. | System redirects to Instructor Login. | Redirected successfully; session protected. | **PASS** |
-| **TC-07** | FR8 | CSV Report Export | 1. Log in as instructor.<br>2. Click "Download CSV". | A `.csv` file downloads with correct student data. | File downloaded successfully with accurate data. | **PASS** |
+* QR codes accept active tokens and reject invalid tokens.
+* Instructor pages require a logged-in instructor.
+* Instructor registration validates input, hashes passwords, and does not expose a default account.
+* Courses, active sessions, attendance reports, and CSV exports are scoped to the signed-in instructor.
+* Check-ins use the entered student details and the session tied to the QR token.
+* Names are snapshotted per attendance row; a later check-in does not rewrite an older report.
+* Session time checks honor the instructor's saved local UTC offset, including sessions crossing midnight.
+* Check-ins enforce QR expiry, required student fields, classroom radius, and duplicate protection.
+* Dashboard and CSV reporting return the active session's attendance.
+* State-changing instructor/admin requests require CSRF tokens, and developer APIs require separate administrator authentication.
 
----
+Most tests use mocked database connections. `test_valid_qr_scan` connects to the configured MySQL database and requires an active, unexpired QR session; it is skipped if none exists.
 
-## 3. Automated Integration Tests (Pytest)
+## 2. Manual Test Cases (User Acceptance Testing)
 
-We wrote a Python script (`test_app.py`) using `pytest` to automatically test backend endpoints. 
+Run these checks against the environment being demonstrated. For online testing, use the HTTPS Render URL and its configured MySQL database.
 
-### Test Results:
-```text
-collected 5 items
-test_app.py::test_home_page PASSED
-test_app.py::test_login_page PASSED
-test_app.py::test_dashboard_protected PASSED
-test_app.py::test_invalid_qr_scan PASSED
-test_app.py::test_valid_qr_scan PASSED
-=================== 5 passed ===================
+| Test ID | Requirement | Description | Steps to Execute | Expected Result |
+| :--- | :--- | :--- | :--- | :--- |
+| **TC-01** | FR1, FR3 | Scan the current active QR code | Log in, create a new session, display the QR, and scan it with a phone camera. | The QR URL opens the site, validates the active token, and opens the student form. |
+| **TC-02** | FR3 | Reject an invalid QR token | Open the home page with a made-up `?token=` value. | The page reports that the QR code is invalid or inactive. |
+| **TC-03** | FR2, FR6 | Record the entered student information | Submit a valid 8-digit ID, first and last name, and a permitted location during the session time. | Attendance is recorded and the dashboard displays the submitted ID and name. |
+| **TC-04** | FR2 | Preserve submitted names per session | Use an ID already present in `Students`, enter a different name, and complete a new check-in. | The submitted name appears for this attendance record without changing names shown for earlier sessions. |
+| **TC-05** | NFR4 | Prevent duplicate check-in | Submit the same student ID a second time for the same active session. | The app rejects the second submission with an already-checked-in message; only one attendance row exists. |
+| **TC-06** | FR4 | Enforce configured session times | Create a session with a time window that includes the current local time and check in; then try a separate session when outside its window. | The in-window check-in is accepted; the out-of-window check-in is rejected. |
+| **TC-07** | FR5 | Enforce the classroom radius | With GPS enabled, try a check-in near the captured classroom location and another outside the configured radius. | The nearby check-in passes location validation; the distant one is rejected. |
+| **TC-08** | FR5 | Browser GPS permissions | On the Render HTTPS site, allow location access and submit the form. | Browser location is provided. A plain-HTTP LAN URL may be blocked by the browser even when device GPS is on. |
+| **TC-09** | FR7 | Protect the instructor dashboard | Open `/dashboard` in a signed-out browser session. | The app redirects to instructor login. |
+| **TC-10** | FR7 | Refresh attendance on the dashboard | Keep the instructor dashboard open and submit a valid student check-in in another browser. | The new attendance row appears after the dashboard's automatic refresh. |
+| **TC-11** | FR8 | Export attendance report | Log in, create/check in to a session, and select **Download CSV Report**. | A CSV downloads with student ID, name, check-in time, and status for the active session. |
+| **TC-12** | Session management | Rotate the active QR session | Create a second session after the first one. Try to scan both QR tokens. | The new token is active; the previous token is inactive. |
+| **TC-13** | Account management | Register and log in | Create an instructor account, log out, and log back in with the same credentials. | Account creation succeeds; the password is not stored as plaintext; later login succeeds. |
+| **TC-14** | Data isolation | Use two instructor accounts | Create sessions and attendance under two different accounts; view each dashboard/export. | Each instructor sees only attendance from their own sessions. |
+| **TC-15** | Developer utility | Protect developer console | Open `/dev` signed out, then sign in at `/dev/login` using the separately configured admin credentials. | Normal users cannot view developer APIs; the authenticated administrator can view status and perform the selected action. |
+
+**Manual results:** Record the date, environment (local or Render), tester, and pass/fail for each case when performed. Do not mark an online result based only on a local run.
+
+## 3. Automated Tests (Pytest)
+
+Run from the repository root:
+
+```powershell
+venv\Scripts\python.exe -m pytest -q
 ```
 
-## 📝Test Case Descriptions
-**test_home_page:** Checks that the scanner page returns a 200 OK status.
+The automated suite covers:
 
-**test_login_page:** Then checks that the instructor login page returns a 200 OK status.
+| Test coverage | What it verifies |
+| :--- | :--- |
+| Time-window conversion | A configured local UTC offset is applied correctly. |
+| Outside-window rejection | A time outside the configured range is rejected. |
+| Overnight session | A time range spanning midnight is handled correctly. |
+| Dynamic attendance values | Submitted, trimmed name is stored on the attendance row, and session ID comes from the QR token rather than the browser-supplied ID. |
+| Registration and password hashing | Invalid registration is rejected; valid registration stores a Werkzeug hash and establishes the account session. |
+| Instructor isolation | Dashboard session lookup filters by the authenticated instructor's ownership. |
+| CSRF and developer authentication | Missing CSRF tokens are rejected and developer status/reset endpoints require a separately authenticated admin. |
+| Invalid student details | Missing/incorrect student information is rejected before database access. |
+| Login without a password hash | An old/invalid instructor row is rejected without raising `KeyError`. |
+| Login with a valid password hash | A correct password creates an instructor session. |
+| Home and login pages | Public pages return HTTP 200. |
+| Protected dashboard | A signed-out request is redirected. |
+| Invalid QR scan | A fake token returns HTTP 400. |
+| Active QR scan | A token from the configured database is accepted; test skips if no active token exists. |
 
-**test_dashboard_protected:** Makes sure that unauthenticated users are redirected (302) away from /dashboard.
+## 4. Database and Environment Test Notes
 
-**test_invalid_qr_scan:** Enforces that sending a fake token to /api/scan returns a 400 Bad Request.
+* The app reads connection settings from `.env` locally and Render's **Environment** settings online. Keep the two environments' database credentials separate.
+* Local setup normally uses `DB_NAME=qr_attendance`; the Render database configured during deployment used `DB_NAME=defaultdb`. Use the actual database selected by each environment.
+* A fresh database uses `database/schema.sql` and has no seeded accounts or attendance records. Create an instructor account through the app.
+* Existing databases require one-time schema migrations. Confirm the target database and check whether each column exists before running an `ALTER TABLE` migration. `add_attendance_name_snapshot.sql` backfills legacy names into attendance rows.
+* For the latest time-window fix, create a new session after deploying. Existing sessions may have the default timezone offset.
+* QR scanning and attendance submission both require the QR token to be active and unexpired.
 
-**test_valid_qr_scan:** Asserts that sending a valid, active token returns a 200 OK.
+## 5. Previously Encountered Issues and Fixes
 
-## Notes Bug Resolution (During Testing):
-During the automated testing phase, test
-_valid_qr_scan
- initially failed. The test was written to look for the hardcoded sample token (CSE350-20261109-SESSION1). However, because we implemented the dynamic "Start New Session" feature, the old token had been deactivated and a new random token was active. We updated the test to dynamically query the database for the currently active qr_token before testing the scan endpoint. This resolved the failure and confirmed that the session rotation logic (deactivating old codes) is working as intended.
+| Issue | Cause | Resolution |
+| :--- | :--- | :--- |
+| `KeyError: password_hash` / MySQL 1054 | Older instructor schema lacked login hash column. | Added password-hash schema/migration support and safe login rejection when a hash is absent. |
+| Login failed online but worked locally | Render database is separate from local `qr_attendance` and did not initially contain the instructor row/hash. | Configured the online DB and instructor separately; keep `DB_NAME` aligned with that database. |
+| MySQL error 1046, no database selected | Workbench connection had no active schema selected. | Select the correct schema (for example `USE defaultdb;`) before queries or migration. |
+| Unknown `classroom_lat` or `utc_offset_minutes` | Existing database table had not been upgraded to match deployed code. | Added the missing classroom-coordinate and timezone-offset columns to the Render database. |
+| Time-window rejection despite configured local time | Render runs in UTC while the instructor sets times in their local browser timezone. | Save the browser UTC offset per new session and convert server UTC when validating. |
+| Dashboard showed sample name for an entered student ID | Dashboard read a shared student profile instead of the current submission. | Save the validated name snapshot on the attendance row and render that record's values. |
+| Phone GPS unavailable on local LAN URL | Browser geolocation requires a secure origin; LAN IP used plain HTTP. | Use Render's HTTPS URL for phone GPS tests; localhost may work on the development computer. |
+| Tests failed importing `config.py` | Tests depended on a local-only config that had been replaced by environment settings. | Use the application's environment-based connection helper and mocks for isolated tests. |
+
+## 6. Security and Demo Limitations
+
+* Instructor passwords are stored as password hashes; never store or share plaintext DB credentials or Flask secrets in Git.
+* Developer tools are available only with separately configured `DEV_ADMIN_EMAIL` and `DEV_ADMIN_PASSWORD_HASH` values. No default administrator credentials are included.
+* Instructor registration is open and does not verify email ownership. Use controlled access or add an email-verification flow before relying on it for a high-trust deployment.
+* Browser-provided GPS coordinates are useful for a classroom demo but are not tamper-proof proof of physical presence.
+* A student's name is associated with a student ID, but the application does not verify that a person owns that ID.

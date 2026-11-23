@@ -31,7 +31,10 @@
     <strong>Instructor Portal</strong>
     <div style="display: flex; gap: 20px; align-items: center;">
         <span>Welcome, {{ instructor_name }}</span>
-        <a href="/instructor-logout" style="color: #c0decf; text-decoration: none; font-size: 14px; font-weight: bold; border: 1px solid #c0decf; padding: 5px 10px; border-radius: 5px;">Log Out</a>
+        <form method="POST" action="/instructor-logout">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" style="color: #c0decf; background: transparent; text-decoration: none; font-size: 14px; font-weight: bold; border: 1px solid #c0decf; padding: 5px 10px; border-radius: 5px;">Log Out</button>
+        </form>
     </div>
   </header>
 
@@ -71,25 +74,40 @@
         .then(data => {
           const tbody = document.getElementById('table-body');
 
+          tbody.replaceChildren();
           if (data.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No attendance records found for this session yet.</td></tr>';
+            const row = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = 5;
+            cell.className = 'empty-state';
+            cell.textContent = 'No attendance records found for this session yet.';
+            row.appendChild(cell);
+            tbody.appendChild(row);
             return;
           }
 
-          let tableHtml = '';
           data.forEach(record => {
-            tableHtml += `
-              <tr>
-                <td><strong>${record.student_id}</strong></td>
-                <td>${record.first_name}</td>
-                <td>${record.last_name}</td>
-                <td>${record.checkin_time}</td>
-                <td><span class="status-present">${record.attendance_status}</span></td>
-              </tr>
-            `;
-          });
+            const row = document.createElement('tr');
+            const idCell = document.createElement('td');
+            const id = document.createElement('strong');
+            id.textContent = record.student_id;
+            idCell.appendChild(id);
+            row.appendChild(idCell);
 
-          tbody.innerHTML = tableHtml;
+            ['first_name', 'last_name', 'checkin_time'].forEach(field => {
+              const cell = document.createElement('td');
+              cell.textContent = record[field];
+              row.appendChild(cell);
+            });
+
+            const statusCell = document.createElement('td');
+            const badge = document.createElement('span');
+            badge.className = 'status-present';
+            badge.textContent = record.attendance_status;
+            statusCell.appendChild(badge);
+            row.appendChild(statusCell);
+            tbody.appendChild(row);
+          });
         })
         .catch(err => {
           console.error('Error fetching data:', err);

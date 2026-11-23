@@ -6,14 +6,17 @@
   <title>Instructor Login</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; background: #f4f5f1; color: #172c26; font: 16px/1.5 "DM Sans", system-ui, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; }
-    .login-panel { width: 100%; max-width: 400px; padding: 40px; background: white; border-radius: 20px; border: 1px solid #dbe3dc; box-shadow: 0 12px 35px #172c260c; }
+    body { margin: 0; background: #f4f5f1; color: #172c26; font: 16px/1.5 "DM Sans", system-ui, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+    .login-panel { width: 100%; max-width: 460px; padding: 40px; background: white; border-radius: 20px; border: 1px solid #dbe3dc; box-shadow: 0 12px 35px #172c260c; }
     h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: -.04em; text-align: center; }
     p { text-align: center; color: #48645a; margin-bottom: 24px; }
     label { display: block; font-size: 14px; font-weight: 700; margin-top: 12px; }
     input { width: 100%; margin: 5px 0 16px; padding: 12px; border: 1px solid #aabcb1; border-radius: 8px; font: inherit; }
     button { width: 100%; padding: 12px; border: 0; border-radius: 8px; background: #176547; color: white; font: inherit; font-weight: 700; cursor: pointer; }
     button:hover { background: #104e36; }
+    input:focus-visible, button:focus-visible { outline: 3px solid #268469; outline-offset: 3px; }
+    .divider { border: 0; border-top: 1px solid #dbe3dc; margin: 28px 0; }
+    .back-link { display: block; margin-top: 18px; text-align: center; color: #176547; }
     .error { background: #f8d7da; color: #721c24; padding: 10px; border-radius: 8px; margin-bottom: 20px; text-align: center; font-weight: bold; }
   </style>
 </head>
@@ -28,13 +31,34 @@
 
     <form method="POST">
       <label for="email">Email Address</label>
-      <input type="email" id="email" name="email" required placeholder="sample.instructor@university.edu">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="email" id="email" name="email" required maxlength="100" autocomplete="email" placeholder="name@university.edu">
 
       <label for="password">Password</label>
-      <input type="password" id="password" name="password" required placeholder="password123">
+      <input type="password" id="password" name="password" required maxlength="128" autocomplete="current-password">
 
       <button type="submit">Log In</button>
     </form>
+
+    <hr class="divider">
+    <h2>Create an instructor account</h2>
+    <p>Register once to save your courses and attendance reports.</p>
+    <form method="POST" action="{{ url_for('instructor_register') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <label for="first-name">First Name</label>
+      <input type="text" id="first-name" name="first_name" required maxlength="50" autocomplete="given-name">
+
+      <label for="last-name">Last Name</label>
+      <input type="text" id="last-name" name="last_name" required maxlength="50" autocomplete="family-name">
+
+      <label for="register-email">Email Address</label>
+      <input type="email" id="register-email" name="email" required maxlength="100" autocomplete="email">
+
+      <label for="register-password">Password</label>
+      <input type="password" id="register-password" name="password" required minlength="12" maxlength="128" autocomplete="new-password">
+      <button type="submit">Create Account</button>
+    </form>
+    <a class="back-link" href="/">← Back to attendance portal</a>
   </div>
 </body>
 </html>

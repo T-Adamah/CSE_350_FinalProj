@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Session Setup | Instructor Portal</title>
   <style>
     * { box-sizing: border-box; }
@@ -40,11 +41,11 @@
       <div class="grid">
         <div>
           <label>Course Code</label>
-          <input type="text" id="course_code" value="CSE 350" required>
+          <input type="text" id="course_code" maxlength="20" required>
         </div>
         <div>
           <label>Course Name</label>
-          <input type="text" id="course_name" value="Intro to Software Engineering" required>
+          <input type="text" id="course_name" maxlength="100" required>
         </div>
 
         <div>
@@ -58,19 +59,13 @@
 
         <div class="full-width">
           <label>Classroom Location Name</label>
-          <input type="text" id="location_name" value="Dutcher Hall 117" required>
+          <input type="text" id="location_name" maxlength="100" required>
         </div>
 
         <div>
           <label>Allowed Radius (meters)</label>
           <input type="number" id="radius" value="100" required>
         </div>
-        <div>
-          <label>Expected Students</label>
-          <input type="number" id="expected_students" value="30" required>
-        </div>
-
-        <!-- New Automatic Location Section -->
         <div class="full-width">
           <label>Classroom GPS Location</label>
           <button type="button" id="getLocationBtn" class="btn btn-location">📍 Capture My Current Location</button>
@@ -128,7 +123,7 @@
     document.getElementById('setupForm').addEventListener('submit', event => {
       event.preventDefault();
 
-      if (!classroomLat || !classroomLng) {
+      if (classroomLat === null || classroomLng === null) {
           alert("Please click 'Capture My Current Location' before starting the session.");
           return;
       }
@@ -151,7 +146,10 @@
 
       fetch('/api/create-session', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content
+        },
         body: JSON.stringify(data)
       })
       .then(res => res.json())
@@ -163,6 +161,11 @@
             btn.innerText = "Generate QR Code & Start Session";
             btn.disabled = false;
         }
+      })
+      .catch(() => {
+        alert("Could not connect to the server. Please try again.");
+        btn.innerText = "Generate QR Code & Start Session";
+        btn.disabled = false;
       });
     });
   </script>

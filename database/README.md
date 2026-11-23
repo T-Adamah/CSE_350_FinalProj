@@ -24,8 +24,9 @@ The first name, last name, and student ID identify the submitted attendance reco
 | File | Purpose |
 |---|---|
 | `schema.sql` | Creates the `qr_attendance` database, tables, keys, relationships, and constraints. |
-| `sample_data.sql` | Inserts sample instructor, course, class session, QR session, student, and attendance records. |
-| `migrate_local_schema.sql` | Adds login and classroom-coordinate columns to an existing local database. Run once only when upgrading an older schema. |
+| `migrate_local_schema.sql` | Adds login and classroom-coordinate columns to an older local database and disables its seeded demo account. Run once only when upgrading that schema. |
+| `disable_demo_instructor.sql` | Disables the old seeded account while preserving its course/session foreign-key history. Select the intended database first; run once. |
+| `add_attendance_name_snapshot.sql` | Adds names to attendance rows, backfills existing rows, and makes future reports independent of shared student profile data. Run once on an older schema. |
 | `add_session_timezone_offset.sql` | Adds the local UTC offset used to evaluate a class session's configured time window. Run once against an existing Render database. |
 | `queries.sql` | Contains tested queries for QR lookup, class-session lookup, duplicate checks, attendance views, and instructor reports. |
 | `QR_Attendance_ER_Model.mwb` | MySQL Workbench model containing the EER diagram. |
@@ -34,11 +35,9 @@ The first name, last name, and student ID identify the submitted attendance reco
 ## Core tables
 
 ### `Students`
-Stores the student information entered after the QR code is scanned.
+Stores student IDs used for foreign-key integrity. Names are saved with each attendance record so one instructor's check-in cannot rewrite names shown in another instructor's reports.
 
 - `student_id` primary key
-- `first_name`
-- `last_name`
 - `created_at`
 
 ### `Instructors`
@@ -92,6 +91,7 @@ Connects a student to a class session and stores the attendance result.
 - `attendance_id` primary key
 - `student_id` foreign key
 - `session_id` foreign key
+- `first_name` and `last_name` as submitted for this check-in
 - `checkin_time`
 - `attendance_status`
 - `location_verified`
@@ -113,10 +113,12 @@ The unique constraint on `student_id` and `session_id` prevents the same student
 
 1. Install MySQL Community Server and MySQL Workbench.
 2. Open MySQL Workbench and connect to the local MySQL server.
-3. For a fresh database, run `schema.sql`, then run `sample_data.sql`.
-4. The seeded local instructor login is `sample.instructor@university.edu` with password `password123`.
-5. To keep existing database records while upgrading an older schema, run `migrate_local_schema.sql` once, then use the same local instructor login above.
-6. Run the queries in `queries.sql` separately to verify the database.
+3. For a fresh database, run `schema.sql`. It creates no sample instructor, student, or attendance records.
+4. Open the application and choose **Instructor Login or Create Account** to create the first instructor account.
+5. To keep records while upgrading a pre-login local schema, inspect the existing columns and run `migrate_local_schema.sql` once. Do not run it against a database that already has those columns.
+6. To disable the former sample login in an already-upgraded database, select the correct database and run `disable_demo_instructor.sql` once. This nulls the old email and password hash but preserves its referenced history.
+7. To upgrade an older attendance table, run `add_attendance_name_snapshot.sql` once after confirming that `Attendance.first_name` and `Attendance.last_name` are absent.
+8. Run the queries in `queries.sql` separately to verify the database.
 
 The application reads database connection settings from the repository-root `.env` file:
 
@@ -131,15 +133,7 @@ SECRET_KEY=use-a-random-local-secret
 
 Do not commit `.env`. After changing it, restart the Flask application.
 
-On Render, select the configured database (for example, `defaultdb`) and run `add_session_timezone_offset.sql` once after adding the classroom GPS columns. Create a new class session after deploying the update so it records the instructor browser's local UTC offset; existing sessions retain the default offset.
-
-Sample-data inserts are dependency ordered: instructor, course, class session, QR session, student, then attendance.
-
-## Important sample-data note
-
-The sample-data work includes a duplicate-attendance test. If the same attendance insert is executed twice, MySQL should return duplicate-entry error `1062`. That error is expected and confirms that the unique student/session constraint is working.
-
-If a clean setup is needed, run the normal attendance insert only once and do not rerun the duplicate-test statement.
+On Render, select the configured database (`defaultdb`) before running any migration. Apply only migrations for columns that are actually missing. The timezone and attendance-name migrations are one-time; create a new class session after deploying the timezone update so it records the instructor browser's local UTC offset. Never copy local schema credentials into the live service.
 
 ## Backend integration guidance
 
@@ -193,7 +187,7 @@ The current design stores a location-verification result rather than a student's
 - Database schema created
 - Six tables created
 - Primary and foreign keys tested
-- Sample data inserted
+- Fresh database starts without sample accounts or attendance
 - Duplicate-attendance protection tested
 - QR and class-session lookup tested
 - Instructor attendance queries tested

@@ -45,18 +45,16 @@ WHERE student_id = '12345678'
   -- Query 4: View attendance for a class session
 
 SELECT
-    s.student_id,
-    s.first_name,
-    s.last_name,
+    a.student_id,
+    a.first_name,
+    a.last_name,
     a.checkin_time,
     a.attendance_status,
     a.location_verified,
     a.qr_verified
 FROM Attendance a
-JOIN Students s
-    ON a.student_id = s.student_id
 WHERE a.session_id = 1
-ORDER BY s.last_name, s.first_name;
+ORDER BY a.last_name, a.first_name;
 
 -- Query 5: View attendance by course
 
@@ -64,40 +62,36 @@ SELECT
     c.course_code,
     c.course_name,
     cs.session_date,
-    s.student_id,
-    s.first_name,
-    s.last_name,
+    a.student_id,
+    a.first_name,
+    a.last_name,
     a.checkin_time,
     a.attendance_status
 FROM Attendance a
-JOIN Students s
-    ON a.student_id = s.student_id
 JOIN ClassSessions cs
     ON a.session_id = cs.session_id
 JOIN Courses c
     ON cs.course_id = c.course_id
 WHERE c.course_code = 'CSE 350'
-ORDER BY cs.session_date, s.last_name, s.first_name;
+ORDER BY cs.session_date, a.last_name, a.first_name;
 
 -- Query 6: View attendance by class date
 
 SELECT
     c.course_code,
     cs.session_date,
-    s.student_id,
-    s.first_name,
-    s.last_name,
+    a.student_id,
+    a.first_name,
+    a.last_name,
     a.checkin_time,
     a.attendance_status
 FROM Attendance a
-JOIN Students s
-    ON a.student_id = s.student_id
 JOIN ClassSessions cs
     ON a.session_id = cs.session_id
 JOIN Courses c
     ON cs.course_id = c.course_id
 WHERE cs.session_date = '2026-11-09'
-ORDER BY c.course_code, s.last_name, s.first_name;
+ORDER BY c.course_code, a.last_name, a.first_name;
 
 -- Query 7: Instructor attendance report
 
@@ -108,16 +102,14 @@ SELECT
     c.course_name,
     cs.session_date,
     cs.start_time,
-    s.student_id,
-    s.first_name AS student_first_name,
-    s.last_name AS student_last_name,
+    a.student_id,
+    a.first_name AS student_first_name,
+    a.last_name AS student_last_name,
     a.checkin_time,
     a.attendance_status,
     a.location_verified,
     a.qr_verified
 FROM Attendance a
-JOIN Students s
-    ON a.student_id = s.student_id
 JOIN ClassSessions cs
     ON a.session_id = cs.session_id
 JOIN Courses c
@@ -128,8 +120,8 @@ WHERE i.instructor_id = 1
 ORDER BY
     c.course_code,
     cs.session_date,
-    s.last_name,
-    s.first_name;
+    a.last_name,
+    a.first_name;
 
 -- Query 8: Full QR and class session validation
 
