@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Session Setup | Instructor Portal</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f4f5f1; color: #172c26; font: 16px/1.5 "DM Sans", system-ui, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px;}
+    .setup-panel { width: 100%; max-width: 600px; background: white; padding: 40px; border-radius: 20px; border: 1px solid #dbe3dc; box-shadow: 0 12px 35px rgba(0,0,0,0.05); }
+    h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: -.04em; color: #142e27;}
+    p { color: #48645a; margin-bottom: 30px; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .full-width { grid-column: span 2; }
+
+    label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 5px; color: #386556;}
+    input { width: 100%; padding: 12px; border: 1px solid #aabcb1; border-radius: 8px; font: inherit; }
+
+    .btn { width: 100%; padding: 14px; border: 0; border-radius: 8px; background: #176547; color: white; font: inherit; font-weight: 700; cursor: pointer; font-size: 16px; margin-top: 30px;}
+    .btn:hover { background: #104e36; }
+
+    .btn-location { background: #eaf2ed; color: #254b3e; margin-top: 5px; }
+    .btn-location:hover { background: #dcebe2; }
+
+    .back-link { display: block; text-align: center; margin-top: 15px; color: #176547; text-decoration: none; font-size: 14px; }
+    .back-link:hover { text-decoration: underline; }
+
+    .location-status { margin-top: 10px; font-size: 14px; font-weight: bold; color: #386556; text-align: center;}
+    .location-success { color: #154b33; }
+    .location-error { color: #721c24; }
+  </style>
+</head>
+<body>
+  <div class="setup-panel">
+    <h1>Configure Class Session</h1>
+    <p>Set the parameters for today's attendance before generating the QR code.</p>
+
+    <form id="setupForm">
+      <div class="grid">
+        <div>
+          <label>Course Code</label>
+          <input type="text" id="course_code" value="CSE 350" required>
+        </div>
+        <div>
+          <label>Course Name</label>
+          <input type="text" id="course_name" value="Intro to Software Engineering" required>
+        </div>
+
+        <div>
+          <label>Start Time</label>
+          <input type="time" id="start_time" required>
+        </div>
+        <div>
+          <label>End Time</label>
+          <input type="time" id="end_time" required>
+        </div>
+
+        <div class="full-width">
+          <label>Classroom Location Name</label>
+          <input type="text" id="location_name" value="Dutcher Hall 117" required>
+        </div>
+
+        <div>
+          <label>Allowed Radius (meters)</label>
+          <input type="number" id="radius" value="100" required>
+        </div>
+        <div>
+          <label>Expected Students</label>
+          <input type="number" id="expected_students" value="30" required>
+        </div>
+
+        <!-- New Automatic Location Section -->
+        <div class="full-width">
+          <label>Classroom GPS Location</label>
+          <button type="button" id="getLocationBtn" class="btn btn-location">📍 Capture My Current Location</button>
+          <div id="locationStatus" class="location-status">Location not set yet.</div>
+        </div>
+      </div>
+
+      <button type="submit" class="btn">Generate QR Code & Start Session</button>
+      <a href="/dashboard" class="back-link">Cancel and return to Dashboard</a>
+    </form>
+  </div>
+
+  <script>
+    let classroomLat = null;
+    let classroomLng = null;
+
+    // Pre-fill start and end times with the current time
+    window.onload = () => {
+        const now = new Date();
+        const start = now.toTimeString().slice(0,5);
+        now.setHours(now.getHours() + 1); // Default 1 hour session
+        const end = now.toTimeString().slice(0,5);
+
+        document.getElementById('start_time').value = start;
+        document.getElementById('end_time').value = end;
+    };
+
+    // Capture Location Button Logic
+    document.getElementById('getLocationBtn').addEventListener('click', () => {
+        const statusDiv = document.getElementById('locationStatus');
+        statusDiv.className = "location-status";
+        statusDiv.innerText = "Capturing location...";
+
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    classroomLat = position.coords.latitude;
+                    classroomLng = position.coords.longitude;
+                    statusDiv.className = "location-status location-success";
+                    statusDiv.innerText = `Location Captured! (Lat: ${classroomLat.toFixed(4)}, Lng: ${classroomLng.toFixed(4)})`;
+                },
+                (error) => {
+                    statusDiv.className = "location-status location-error";
+                    statusDiv.innerText = "Error: Could not get location. Make sure GPS is enabled.";
+                },
+                { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+            );
+        } else {
+            statusDiv.className = "location-status location-error";
+            statusDiv.innerText = "Error: Your browser does not support GPS.";
+        }
+    });
+
+    // Form Submit Logic
+    document.getElementById('setupForm').addEventListener('submit', event => {
+      event.preventDefault();
+
+      if (!classroomLat || !classroomLng) {
+          alert("Please click 'Capture My Current Location' before starting the session.");
+          return;
+      }
+
+      const btn = document.querySelector('button[type="submit"]');
+      btn.innerText = "Generating...";
+      btn.disabled = true;
+
+      const data = {
+          course_code: document.getElementById('course_code').value,
+          course_name: document.getElementById('course_name').value,
+          start_time: document.getElementById('start_time').value,
+          end_time: document.getElementById('end_time').value,
+          location_name: document.getElementById('location_name').value,
+          radius: document.getElementById('radius').value,
+          lat: classroomLat,
+          lng: classroomLng
+      };
+
+      fetch('/api/create-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      })
+      .then(res => res.json())
+      .then(resData => {
+        if (resData.success) {
+            window.location.href = '/display-qr';
+        } else {
+            alert("Error: " + resData.error);
+            btn.innerText = "Generate QR Code & Start Session";
+            btn.disabled = false;
+        }
+      });
+    });
+  </script>
+</body>
+</html>

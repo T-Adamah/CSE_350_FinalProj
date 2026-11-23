@@ -3,14 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CSE 350 Attendance Demo</title>
+  <title>Student Information | CSE 350</title>
   <style>
-    /* Devin and Joshua's styling - making it look clean and modern */
     * { box-sizing: border-box; }
     body { margin: 0; background: #f4f5f1; color: #172c26; font: 16px/1.5 "DM Sans", system-ui, sans-serif; }
-    header { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 18px max(22px, calc((100vw - 960px) / 2)); background: #142e27; color: white; }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 18px max(22px, calc((100vw - 960px) / 2)); background: #142e27; color: white; }
     header strong { font-size: 20px; letter-spacing: -.03em; }
-    header span { color: #c0decf; font-size: 13px; }
     main { display: grid; grid-template-columns: 1fr 1.12fr; gap: 64px; max-width: 1000px; margin: auto; padding: 64px 24px; }
     .eyebrow { color: #386556; font-size: 13px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
     h1 { margin: 12px 0 16px; font-size: clamp(36px, 5vw, 57px); line-height: 1.02; letter-spacing: -.055em; }
@@ -24,9 +22,6 @@
     button { padding: 11px 14px; border: 0; border-radius: 8px; background: #176547; color: white; font: inherit; font-weight: 700; cursor: pointer; }
     button:hover { background: #104e36; }
     button[type="submit"] { width: 100%; margin-top: 3px; }
-    button.secondary { background: #eaf2ed; color: #254b3e; }
-    button.secondary:hover { background: #dcebe2; }
-    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
     .status { margin-top: 16px; padding: 12px; border-radius: 8px; background: #e5f4e9; color: #154b33; }
     .status[data-kind="duplicate"] { background: #fff1da; color: #644000; }
     .status[data-kind="error"] { background: #f8d7da; color: #721c24; }
@@ -39,62 +34,62 @@
 <body>
   <header>
     <strong>Class Attendance</strong>
-    <span>Interactive prototype</span>
   </header>
 
   <main>
     <section aria-labelledby="title">
-      <div class="eyebrow">Student check-in</div>
-      <h1 id="title">Check in to class</h1>
-      <p>This demo starts after a simulated QR scan.</p>
+      <div class="eyebrow">Student Check-In</div>
+      <h1 id="title">Confirm Attendance</h1>
+      <p>Enter your details to verify your attendance for this session.</p>
       <div class="session">
         <strong>CSE 350</strong>
         Introduction to Software Engineering<br>
-        Session 1
+        Active Session
       </div>
     </section>
 
     <section class="panel" aria-labelledby="form-title">
-      <h2 id="form-title">Student information</h2>
-      <p>Enter your details to record attendance.</p>
+      <h2 id="form-title">Student Information</h2>
+      <p>Please provide accurate information.</p>
 
       <form id="checkin">
-        <label for="first">First name</label>
+        <label for="first">First Name</label>
         <input id="first" required maxlength="60" autocomplete="given-name">
 
-        <label for="last">Last name</label>
+        <label for="last">Last Name</label>
         <input id="last" required maxlength="60" autocomplete="family-name">
 
         <label for="student">Student ID</label>
         <input id="student" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric" aria-describedby="id-hint">
-        <p id="id-hint">Enter your 8-digit student ID.</p>
+        <p id="id-hint" style="font-size: 13px; color: #48645a; margin-top: -8px; margin-bottom: 16px;">Enter your 8-digit student ID.</p>
 
-        <button type="submit">Submit attendance</button>
+        <button type="submit" id="submit-btn">Submit Attendance</button>
       </form>
 
-      <div class="actions">
-        <button type="button" class="secondary" id="sample">Fill sample student</button>
-        <button type="button" class="secondary" id="reset">Reset Demo</button>
-      </div>
+      <!-- THIS BUTTON ONLY SHOWS UP IF YOU ADD ?dev=true TO THE URL -->
+      <button id="dev-btn" style="display: none; background: #b91c1c; margin-top: 10px;" onclick="devBypass()">Developer: Bypass GPS</button>
 
       <div class="status" id="status" role="status" aria-live="polite" aria-atomic="true"></div>
     </section>
   </main>
 
   <script>
-    // Grab the session ID and QR token from the URL that Python passed over
     const urlParams = new URLSearchParams(window.location.search);
     const sessionId = urlParams.get('session_id');
     const qrToken = urlParams.get('qr_token');
 
-    // Grab all the HTML elements we need to interact with
+    // Show the dev button only if ?dev=true is in the URL
+    if (urlParams.get('dev') === 'true') {
+        document.getElementById('dev-btn').style.display = 'block';
+    }
+
     const form = document.querySelector('#checkin');
     const first = document.querySelector('#first');
     const last = document.querySelector('#last');
     const student = document.querySelector('#student');
     const status = document.querySelector('#status');
+    const submitBtn = document.getElementById('submit-btn');
 
-    // Helper function to show the green/yellow message boxes
     function showStatus(kind, heading, detail) {
       const title = document.createElement('strong');
       const body = document.createElement('span');
@@ -104,73 +99,63 @@
       status.replaceChildren(title, body);
     }
 
-    // --- SUBMIT ATTENDANCE ---
-    form.addEventListener('submit', event => {
-      event.preventDefault(); // Stop the page from refreshing
-
-      const submitBtn = form.querySelector('button[type="submit"]');
+    function sendData(lat, lng) {
       submitBtn.innerText = "Submitting...";
       submitBtn.disabled = true;
 
-      // Send the form data to our Python backend
       fetch('/api/submit-attendance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            student_id: student.value,
-            first_name: first.value,
-            last_name: last.value,
-            session_id: sessionId,
-            qr_token: qrToken
+            student_id: student.value, first_name: first.value, last_name: last.value,
+            session_id: sessionId, qr_token: qrToken, lat: lat, lng: lng
         })
       })
       .then(response => response.json())
       .then(data => {
-        submitBtn.innerText = "Submit attendance";
+        submitBtn.innerText = "Submit Attendance";
         submitBtn.disabled = false;
-
         if (data.success) {
-            // If Python saved it, show success!
-            showStatus('success', 'Attendance recorded.', 'You are marked present for this session.');
+            showStatus('success', 'Attendance Recorded', 'You have been marked present.');
             form.reset();
         } else {
-            // If Python blocked it (like a duplicate), show the error message
-            showStatus('duplicate', 'Check-in failed.', data.message);
+            showStatus('duplicate', 'Check-in Failed', data.message);
         }
       })
       .catch(err => {
-        submitBtn.innerText = "Submit attendance";
+        submitBtn.innerText = "Submit Attendance";
         submitBtn.disabled = false;
-        showStatus('error', 'Network error.', 'Could not connect to server.');
+        showStatus('error', 'Network Error', 'Could not connect to server.');
       });
+    }
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      submitBtn.innerText = "Verifying Location...";
+
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (position) => sendData(position.coords.latitude, position.coords.longitude),
+          (error) => {
+            submitBtn.innerText = "Submit Attendance";
+            showStatus('error', 'Location Required', 'Please allow location access to verify you are in the classroom.');
+          },
+          { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+        );
+      } else {
+        showStatus('error', 'Not Supported', 'Your browser does not support location services.');
+      }
     });
 
-    // --- FILL SAMPLE DATA BUTTON ---
-    document.querySelector('#sample').addEventListener('click', () => {
-      first.value = 'Test';
-      last.value = 'Student';
-      student.value = '12345678';
-      status.replaceChildren();
-    });
-
-    // --- RESET DEMO BUTTON ---
-    // This actually tells Python to delete the record from MySQL!
-    document.querySelector('#reset').addEventListener('click', () => {
-      const studentId = student.value || '12345678';
-
-      fetch('/api/reset-demo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ student_id: studentId, session_id: sessionId })
-      })
-      .then(response => response.json())
-      .then(data => {
-        if (data.success) {
-            form.reset();
-            showStatus('success', 'Demo reset.', 'Database record deleted. You can test the check-in again.');
-        }
-      });
-    });
+    // Developer GPS bypass function
+    function devBypass() {
+      if (!first.value || !last.value || !student.value) {
+        alert("Please fill in the form fields first.");
+        return;
+      }
+      // Sends the exact classroom coordinates
+      sendData(40.7128, -74.0060);
+    }
   </script>
 </body>
 </html>

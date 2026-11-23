@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Developer Tools</title>
+  <style>
+    body { font-family: monospace; background: #1e1e1e; color: #d4d4d4; padding: 40px; }
+    .panel { max-width: 600px; margin: auto; background: #252526; padding: 30px; border-radius: 10px; border: 1px solid #444; }
+    h1 { color: #4ec9b0; margin-top: 0; }
+    button { background: #0e639c; color: white; border: none; padding: 12px 20px; margin: 10px 0; cursor: pointer; border-radius: 4px; font-size: 16px; width: 100%; }
+    button:hover { background: #1177bb; }
+    .danger { background: #a32a2a; }
+    .danger:hover { background: #c93a3a; }
+    #status { margin-top: 20px; padding: 10px; border-radius: 4px; background: #333; color: #ce9178; }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h1>Developer Tools</h1>
+    <p>This page is hidden from normal users. Use it to quickly reset data during development.</p>
+
+    <button onclick="resetSession()" class="danger">Wipe Active Session Attendance</button>
+
+    <div id="status"></div>
+    <br>
+    <a href="/" style="color: #569cd6;">← Go to Student Scanner</a><br>
+    <a href="/dashboard" style="color: #569cd6;">← Go to Instructor Dashboard</a>
+  </div>
+
+  <script>
+    function resetSession() {
+      if (!confirm("Are you sure you want to delete all attendance records for the CURRENT active session?")) return;
+
+      fetch('/api/dev/reset-active-session', { method: 'POST' })
+        .then(res => res.json())
+        .then(data => {
+          document.getElementById('status').innerText = data.message;
+        });
+    }
+  </script>
+</body>
+</html>

@@ -1,48 +1,49 @@
-from flask import Flask, render_template, request, jsonify, send_file, Response
+from flask import Flask, render_template, request, jsonify, send_file, Response, session, redirect, url_for
 import mysql.connector
 from datetime import datetime
 import qrcode
 from io import BytesIO, StringIO
-import csv  # Added for CSV export
-from config import db_config
+import csv
+import math
+import uuid
+import os
+from werkzeug.security import check_password_hash
+from dotenv import load_dotenv
+
+load_dotenv()
 
 app = Flask(__name__)
-
+app.secret_key = os.getenv('SECRET_KEY', 'fallback_secret_key')
 
 def get_db_connection():
-    return mysql.connector.connect(**db_config)
+    db_port = os.getenv('DB_PORT', '3306')
+    db_host = os.getenv('DB_HOST', 'localhost')
+    use_ssl = False if 'localhost' in db_host or '127.0.0.1' in db_host else True
 
+    return mysql.connector.connect(
+        host=db_host,
+        port=int(db_port),
+        user=os.getenv('DB_USER', 'root'),
+        password=os.getenv('DB_PASSWORD', ''),
+        database=os.getenv('DB_NAME', 'qr_attendance'),
+        ssl_disabled=not use_ssl
+    )
 
+# --- HAVERSINE FORMULA FOR GPS DISTANCE ---
+def calculate_distance(lat1, lon1, lat2, lon2):
+    R = 6371000
+    phi1 = math.radians(float(lat1))
+    phi2 = math.radians(float(lat2))
+    delta_phi = math.radians(float(lat2) - float(lat1))
+    delta_lambda = math.radians(float(lon2) - float(lon1))
+    a = math.sin(delta_phi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda / 2.0) ** 2
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+    return R * c
+
+# --- PUBLIC ROUTES (Students) ---
 @app.route('/')
 def home():
     return render_template('index.html')
-
-
-@app.route('/generate-qr')
-def generate_qr():
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT qr_token FROM QRCodeSessions WHERE is_active = TRUE LIMIT 1")
-        qr_data = cursor.fetchone()
-
-        if not qr_data:
-            return "No active QR session found in database.", 404
-
-        token = qr_data['qr_token']
-        qr = qrcode.QRCode(version=1, box_size=10, border=5)
-        qr.add_data(token)
-        qr.make(fit=True)
-        img = qr.make_image(fill_color="black", back_color="white")
-
-        buf = BytesIO()
-        img.save(buf)
-        buf.seek(0)
-        return send_file(buf, mimetype='image/png')
-    finally:
-        if 'cursor' in locals(): cursor.close()
-        if 'conn' in locals() and conn.is_connected(): conn.close()
-
 
 @app.route('/api/scan', methods=['POST'])
 def scan_qr():
@@ -53,24 +54,16 @@ def scan_qr():
         cursor = conn.cursor(dictionary=True)
         cursor.execute("SELECT session_id FROM QRCodeSessions WHERE qr_token = %s AND is_active = TRUE", (qr_token,))
         qr_data = cursor.fetchone()
-
         if not qr_data:
             return jsonify({"success": False, "message": "Invalid or inactive QR Code"}), 400
-
         return jsonify({"success": True, "session_id": qr_data['session_id'], "qr_token": qr_token})
-    except Exception as e:
-        return jsonify({"success": False, "message": str(e)}), 500
     finally:
         if 'cursor' in locals(): cursor.close()
         if 'conn' in locals() and conn.is_connected(): conn.close()
 
-
 @app.route('/student-info')
 def student_info():
-    session_id = request.args.get('session_id')
-    qr_token = request.args.get('qr_token')
-    return render_template('student-info.html', session_id=session_id, qr_token=qr_token)
-
+    return render_template('student-info.html', session_id=request.args.get('session_id'), qr_token=request.args.get('qr_token'))
 
 @app.route('/api/submit-attendance', methods=['POST'])
 def submit_attendance():
@@ -80,162 +73,236 @@ def submit_attendance():
     last_name = data.get('last_name')
     session_id = data.get('session_id')
     qr_token = data.get('qr_token')
+    student_lat = data.get('lat')
+    student_lng = data.get('lng')
 
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-
         cursor.execute("""
-            SELECT cs.start_time, cs.end_time 
-            FROM ClassSessions cs 
-            JOIN QRCodeSessions qr ON cs.session_id = qr.session_id 
-            WHERE qr.qr_token = %s
+            SELECT cs.start_time, cs.end_time, cs.classroom_lat, cs.classroom_lng, cs.location_radius_meters 
+            FROM ClassSessions cs JOIN QRCodeSessions qr ON cs.session_id = qr.session_id WHERE qr.qr_token = %s
         """, (qr_token,))
-        session = cursor.fetchone()
+        session_data = cursor.fetchone()
 
-        if not session:
-            return jsonify({"success": False, "message": "Session not found."}), 400
+        if not session_data: return jsonify({"success": False, "message": "Session not found."}), 400
 
         now = datetime.now().time()
-        start = (datetime.min + session['start_time']).time()
-        end = (datetime.min + session['end_time']).time()
-
+        start = (datetime.min + session_data['start_time']).time()
+        end = (datetime.min + session_data['end_time']).time()
         if not (start <= now <= end):
-            return jsonify({"success": False,
-                            "message": f"You are outside the allowed time window ({start.strftime('%I:%M %p')} - {end.strftime('%I:%M %p')})."}), 400
+            return jsonify({"success": False, "message": "You are outside the allowed time window."}), 400
 
-        location_verified = True
+        if not student_lat or not student_lng:
+            return jsonify({"success": False, "message": "Location access is required."}), 400
+
+        if session_data['classroom_lat'] and session_data['classroom_lng']:
+            distance = calculate_distance(student_lat, student_lng, session_data['classroom_lat'], session_data['classroom_lng'])
+            if distance > session_data['location_radius_meters']:
+                return jsonify({"success": False, "message": f"You are too far from the classroom ({int(distance)}m away)."}), 400
 
         cursor.execute("SELECT student_id FROM Students WHERE student_id = %s", (student_id,))
         if not cursor.fetchone():
-            cursor.execute("INSERT INTO Students (student_id, first_name, last_name) VALUES (%s, %s, %s)",
-                           (student_id, first_name, last_name))
+            cursor.execute("INSERT INTO Students (student_id, first_name, last_name) VALUES (%s, %s, %s)", (student_id, first_name, last_name))
             conn.commit()
 
-        cursor.execute("SELECT attendance_id FROM Attendance WHERE student_id = %s AND session_id = %s",
-                       (student_id, session_id))
+        cursor.execute("SELECT attendance_id FROM Attendance WHERE student_id = %s AND session_id = %s", (student_id, session_id))
         if cursor.fetchone():
             return jsonify({"success": False, "message": "You are already checked in for this session!"}), 400
 
-        cursor.execute("""
-            INSERT INTO Attendance (student_id, session_id, checkin_time, attendance_status, location_verified, qr_verified)
-            VALUES (%s, %s, NOW(), 'Present', %s, TRUE)
-        """, (student_id, session_id, location_verified))
+        cursor.execute("INSERT INTO Attendance (student_id, session_id, checkin_time, attendance_status, location_verified, qr_verified) VALUES (%s, %s, NOW(), 'Present', TRUE, TRUE)", (student_id, session_id))
         conn.commit()
-
         return jsonify({"success": True, "message": "Attendance recorded successfully!"})
-
-    except Exception as e:
-        print(f"🚨 SUBMIT ERROR: {e}")
-        return jsonify({"success": False, "message": "Database error occurred."}), 500
     finally:
         if 'cursor' in locals(): cursor.close()
         if 'conn' in locals() and conn.is_connected(): conn.close()
 
+# --- SECURE ROUTES (Instructor) ---
+@app.route('/instructor-login', methods=['GET', 'POST'])
+def instructor_login():
+    if request.method == 'POST':
+        email = request.form['email']
+        password = request.form['password']
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM Instructors WHERE email = %s", (email,))
+            instructor = cursor.fetchone()
+            if instructor and check_password_hash(instructor['password_hash'], password):
+                session['instructor_id'] = instructor['instructor_id']
+                session['instructor_name'] = instructor['first_name']
+                return redirect(url_for('dashboard'))
+            return render_template('instructor-login.html', error="Invalid email or password.")
+        finally:
+            if 'cursor' in locals(): cursor.close()
+            if 'conn' in locals() and conn.is_connected(): conn.close()
+    return render_template('instructor-login.html')
 
-@app.route('/api/reset-demo', methods=['POST'])
-def reset_demo():
-    data = request.json
-    student_id = data.get('student_id')
-    session_id = data.get('session_id')
+@app.route('/instructor-logout')
+def instructor_logout():
+    session.clear()
+    return render_template('index.html')
 
+@app.route('/generate-qr')
+def generate_qr():
+    if 'instructor_id' not in session: return redirect(url_for('instructor_login'))
     try:
         conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("DELETE FROM Attendance WHERE student_id = %s AND session_id = %s", (student_id, session_id))
-        conn.commit()
-        return jsonify({"success": True, "message": "Database record deleted."})
-    except Exception as e:
-        print(f"RESET ERROR: {e}")
-        return jsonify({"success": False, "message": "Database error"}), 500
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT qr_token FROM QRCodeSessions WHERE is_active = TRUE LIMIT 1")
+        qr_data = cursor.fetchone()
+        if not qr_data: return "No active QR session.", 404
+
+        base_url = request.host_url.rstrip('/')
+        qr_url = f"{base_url}/?token={qr_data['qr_token']}"
+
+        qr = qrcode.QRCode(version=1, box_size=10, border=5)
+        qr.add_data(qr_url)
+        qr.make(fit=True)
+        img = qr.make_image(fill_color="black", back_color="white")
+        buf = BytesIO()
+        img.save(buf)
+        buf.seek(0)
+        return send_file(buf, mimetype='image/png')
     finally:
         if 'cursor' in locals(): cursor.close()
         if 'conn' in locals() and conn.is_connected(): conn.close()
-
-
-# NEW ROUTES FOR INSTRUCTOR DASHBOARD (FR7/FR8)
-
 
 @app.route('/dashboard')
 def dashboard():
-    # This just loads the empty dashboard page
-    return render_template('dashboard.html')
-
+    if 'instructor_id' not in session: return redirect(url_for('instructor_login'))
+    return render_template('dashboard.html', instructor_name=session.get('instructor_name'))
 
 @app.route('/api/dashboard-data')
 def get_dashboard_data():
-    # This API fetches the live data to display in the table
+    if 'instructor_id' not in session: return jsonify({"error": "Unauthorized"}), 401
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT session_id FROM QRCodeSessions WHERE is_active = TRUE LIMIT 1")
+        active_session = cursor.fetchone()
+        if not active_session: return jsonify([])
+
+        cursor.execute("""
+            SELECT s.student_id, s.first_name, s.last_name, a.checkin_time, a.attendance_status
+            FROM Attendance a JOIN Students s ON a.student_id = s.student_id
+            WHERE a.session_id = %s ORDER BY a.checkin_time DESC
+        """, (active_session['session_id'],))
+        records = cursor.fetchall()
+        for r in records:
+            if r['checkin_time']: r['checkin_time'] = r['checkin_time'].strftime('%I:%M:%S %p')
+        return jsonify(records)
+    finally:
+        if 'cursor' in locals(): cursor.close()
+        if 'conn' in locals() and conn.is_connected(): conn.close()
+
+@app.route('/api/export-csv')
+def export_csv():
+    if 'instructor_id' not in session: return redirect(url_for('instructor_login'))
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT session_id FROM QRCodeSessions WHERE is_active = TRUE LIMIT 1")
+        active_session = cursor.fetchone()
+        if not active_session: return "No active session.", 404
+
+        cursor.execute("""
+            SELECT s.student_id, s.first_name, s.last_name, a.checkin_time, a.attendance_status
+            FROM Attendance a JOIN Students s ON a.student_id = s.student_id
+            WHERE a.session_id = %s ORDER BY a.checkin_time DESC
+        """, (active_session['session_id'],))
+        records = cursor.fetchall()
+
+        output = StringIO()
+        writer = csv.writer(output, quoting=csv.QUOTE_MINIMAL)
+        writer.writerow(['Student ID', 'First Name', 'Last Name', 'Check-in Time', 'Status'])
+        for row in records: writer.writerow(row)
+        output.seek(0)
+        return Response(output.getvalue().encode('utf-8'), mimetype="text/csv", headers={"Content-disposition": "attachment; filename=attendance_report.csv"})
+    finally:
+        if 'cursor' in locals(): cursor.close()
+        if 'conn' in locals() and conn.is_connected(): conn.close()
+
+@app.route('/setup')
+def setup():
+    if 'instructor_id' not in session: return redirect(url_for('instructor_login'))
+    return render_template('setup.html')
+
+@app.route('/api/create-session', methods=['POST'])
+def create_session():
+    if 'instructor_id' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    data = request.json
+    course_code = data.get('course_code')
+    course_name = data.get('course_name')
+    start_time = data.get('start_time')
+    end_time = data.get('end_time')
+    location_name = data.get('location_name')
+    radius = data.get('radius')
+    lat = data.get('lat')
+    lng = data.get('lng')
+
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
 
-        query = """
-            SELECT
-                s.student_id,
-                s.first_name,
-                s.last_name,
-                a.checkin_time,
-                a.attendance_status
-            FROM Attendance a
-            JOIN Students s ON a.student_id = s.student_id
-            WHERE a.session_id = 1
-            ORDER BY a.checkin_time DESC
-        """
-        cursor.execute(query)
-        records = cursor.fetchall()
+        # Update the Course info
+        cursor.execute("UPDATE Courses SET course_code = %s, course_name = %s WHERE course_id = 1", (course_code, course_name))
 
-        # Format the timestamp so it looks nice in the table
-        for record in records:
-            if record['checkin_time']:
-                record['checkin_time'] = record['checkin_time'].strftime('%Y-%m-%d %I:%M:%S %p')
+        # Deactivate old sessions
+        cursor.execute("UPDATE QRCodeSessions SET is_active = FALSE WHERE is_active = TRUE")
 
-        return jsonify(records)
+        # Create the new Class Session
+        cursor.execute("""
+            INSERT INTO ClassSessions (course_id, session_date, start_time, end_time, classroom_location, location_radius_meters, classroom_lat, classroom_lng)
+            VALUES (1, CURDATE(), %s, %s, %s, %s, %s, %s)
+        """, (start_time, end_time, location_name, radius, lat, lng))
+        new_session_id = cursor.lastrowid
+
+        # Generate the QR Token
+        new_token = f"CSE350-{uuid.uuid4().hex[:8].upper()}"
+
+        cursor.execute("""
+            INSERT INTO QRCodeSessions (session_id, qr_token, generated_at, expires_at, is_active)
+            VALUES (%s, %s, NOW(), ADDTIME(NOW(), '02:00:00'), TRUE)
+        """, (new_session_id, new_token))
+
+        conn.commit()
+        return jsonify({"success": True, "session_id": new_session_id, "token": new_token})
+
     except Exception as e:
+        print(f"START SESSION ERROR: {e}")
         return jsonify({"error": str(e)}), 500
     finally:
         if 'cursor' in locals(): cursor.close()
         if 'conn' in locals() and conn.is_connected(): conn.close()
 
+@app.route('/display-qr')
+def display_qr():
+    if 'instructor_id' not in session: return redirect(url_for('instructor_login'))
+    return render_template('display-qr.html')
 
-@app.route('/api/export-csv')
-def export_csv():
-    # This handles the FR8 Requirement: Exporting the report
+# --- DEVELOPER ROUTES (Only for you) ---
+@app.route('/dev')
+def dev_panel():
+    return render_template('dev.html')
+
+@app.route('/api/dev/reset-active-session', methods=['POST'])
+def dev_reset_session():
     try:
         conn = get_db_connection()
-        cursor = conn.cursor()
-
-        query = """
-            SELECT s.student_id, s.first_name, s.last_name, a.checkin_time, a.attendance_status
-            FROM Attendance a
-            JOIN Students s ON a.student_id = s.student_id
-            WHERE a.session_id = 1
-            ORDER BY a.checkin_time DESC
-        """
-        cursor.execute(query)
-        records = cursor.fetchall()
-
-        # Use StringIO instead of BytesIO because CSV data is text
-        output = StringIO()
-        writer = csv.writer(output, quoting=csv.QUOTE_MINIMAL)
-        writer.writerow(['Student ID', 'First Name', 'Last Name', 'Check-in Time', 'Status'])
-
-        for row in records:
-            writer.writerow(row)
-
-        output.seek(0)
-
-        # Encode the text to bytes and send it as a download
-        return Response(
-            output.getvalue().encode('utf-8'),
-            mimetype="text/csv",
-            headers={"Content-disposition": "attachment; filename=attendance_report.csv"}
-        )
-    except Exception as e:
-        return str(e), 500
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT session_id FROM QRCodeSessions WHERE is_active = TRUE LIMIT 1")
+        active = cursor.fetchone()
+        if active:
+            cursor.execute("DELETE FROM Attendance WHERE session_id = %s", (active['session_id'],))
+            conn.commit()
+            return jsonify({"success": True, "message": "Attendance records wiped."})
+        return jsonify({"success": False, "message": "No active session found."})
     finally:
         if 'cursor' in locals(): cursor.close()
         if 'conn' in locals() and conn.is_connected(): conn.close()
 
-
 if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    app.run(debug=True, host='127.0.0.1', port=5000)

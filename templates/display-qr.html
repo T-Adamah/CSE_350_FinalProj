@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Class Session Active</title>
+  <style>
+    body { margin: 0; background: #142e27; color: white; font: 16px/1.5 "DM Sans", system-ui, sans-serif; display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100vh; text-align: center; }
+    h1 { font-size: 3rem; margin-bottom: 10px; }
+    p { color: #c0decf; font-size: 1.2rem; margin-bottom: 30px; }
+    .qr-container { background: white; padding: 20px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    img { width: 100%; max-width: 400px; display: block; }
+    .back-btn { margin-top: 30px; color: #c0decf; text-decoration: none; border: 1px solid #c0decf; padding: 10px 20px; border-radius: 8px; font-weight: bold; }
+    .back-btn:hover { background: rgba(255,255,255,0.1); }
+  </style>
+</head>
+<body>
+    <h1>Scan to Check In</h1>
+  <p>Session is active. Open your camera and scan this code.</p>
+
+  <div class="qr-container">
+    <!-- We use a cache-buster (?t=...) so the browser doesn't show an old QR code -->
+    <img id="qr-image" src="/generate-qr" alt="QR Code">
+  </div>
+
+  <a href="/dashboard" class="back-btn">Return to Dashboard</a>
+
+  <script>
+    // Force the image to refresh when the page loads
+    document.getElementById('qr-image').src = "/generate-qr?t=" + new Date().getTime();
+  </script>
+</body>
+</html>
