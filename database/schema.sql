@@ -1,4 +1,4 @@
-CREATE DATABASE qr_attendance;
+CREATE DATABASE IF NOT EXISTS qr_attendance;
 
 USE qr_attendance;
 
@@ -14,6 +14,7 @@ CREATE TABLE Instructors (
     first_name VARCHAR(50) NOT NULL,
     last_name VARCHAR(50) NOT NULL,
     email VARCHAR(100) UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE Courses (
@@ -37,6 +38,8 @@ CREATE TABLE ClassSessions (
     end_time TIME NOT NULL,
     classroom_location VARCHAR(100) NOT NULL,
     location_radius_meters INT,
+    classroom_lat DECIMAL(10, 7),
+    classroom_lng DECIMAL(10, 7),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_sessions_course

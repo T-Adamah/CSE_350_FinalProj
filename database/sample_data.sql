@@ -3,13 +3,15 @@ USE qr_attendance;
 INSERT INTO Instructors (
     first_name,
     last_name,
-    email
+    email,
+    password_hash
 )
 
 VALUES (
     'Sample',
     'Instructor',
-    'sample.instructor@university.edu'
+    'sample.instructor@university.edu',
+    'scrypt:32768:8:1$mM4y3kE8P6e6cUVW$f4e6b2343699988b45c0cb1224c17fafe40d0a4c232242de9f99eb992975c457b1f5cee157139023580d941c7a86b629eacf3bc49038e297aa10f17669f61304'
 );
 
 SELECT * FROM Instructors;

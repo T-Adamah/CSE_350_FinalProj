@@ -1,7 +1,9 @@
 import pytest
-from app import app
-import mysql.connector
-from config import db_config
+from unittest.mock import Mock
+from werkzeug.security import generate_password_hash
+import app as app_module
+
+app = app_module.app
 
 @pytest.fixture
 def client():
@@ -25,6 +27,44 @@ def test_dashboard_protected(client):
     response = client.get('/dashboard')
     assert response.status_code == 302 # 302 is a redirect
 
+def test_login_rejects_instructor_without_password_hash(client, monkeypatch):
+    cursor = Mock()
+    cursor.fetchone.return_value = {
+        'instructor_id': 1,
+        'first_name': 'Sample',
+    }
+    connection = Mock()
+    connection.cursor.return_value = cursor
+    monkeypatch.setattr(app_module, 'get_db_connection', lambda: connection)
+
+    response = client.post('/instructor-login', data={
+        'email': 'sample.instructor@university.edu',
+        'password': 'password123',
+    })
+
+    assert response.status_code == 200
+    assert b'Invalid email or password.' in response.data
+
+def test_login_accepts_valid_password_hash(client, monkeypatch):
+    cursor = Mock()
+    cursor.fetchone.return_value = {
+        'instructor_id': 1,
+        'first_name': 'Sample',
+        'password_hash': generate_password_hash('password123'),
+    }
+    connection = Mock()
+    connection.cursor.return_value = cursor
+    monkeypatch.setattr(app_module, 'get_db_connection', lambda: connection)
+
+    response = client.post('/instructor-login', data={
+        'email': 'sample.instructor@university.edu',
+        'password': 'password123',
+    })
+
+    assert response.status_code == 302
+    with client.session_transaction() as browser_session:
+        assert browser_session['instructor_id'] == 1
+
 def test_invalid_qr_scan(client):
     """Test that an invalid token is rejected by the API."""
     response = client.post('/api/scan', json={'qr_token': 'FAKE-TOKEN-123'})
@@ -35,7 +75,7 @@ def test_valid_qr_scan(client):
     """Test that the current ACTIVE token is accepted."""
     # 1. Connect to the DB and find the currently active token
     try:
-        conn = mysql.connector.connect(**db_config)
+        conn = app_module.get_db_connection()
         cursor = conn.cursor()
         cursor.execute("SELECT qr_token FROM QRCodeSessions WHERE is_active = TRUE LIMIT 1")
         result = cursor.fetchone()

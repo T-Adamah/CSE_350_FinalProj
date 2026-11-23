@@ -47,7 +47,7 @@ Our system follows a modern web application architecture:
 CSE_350_FinalProj/
 │
 ├── app.py                     # Main Flask backend application and routing
-├── config_example.py          # Template for database credentials
+├── .env                       # Local database settings (not committed)
 ├── .gitignore                 # Prevents local files and env from uploading
 ├── requirements.txt           # Python dependencies
 ├── README.md                  # Main project documentation (This file)
@@ -55,6 +55,7 @@ CSE_350_FinalProj/
 ├── database/                  # MySQL Database files
 │   ├── schema.sql             # Creates the database and tables
 │   ├── sample_data.sql        # Inserts test data (and tests duplicate prevention)
+│   ├── migrate_local_schema.sql # Upgrades existing local databases
 │   ├── queries.sql            # Tested SQL queries for reporting/instructors
 │   └── QR_Attendance_ER_Diagram.pdf
 │
@@ -64,28 +65,30 @@ CSE_350_FinalProj/
     └── dashboard.html         # FR7/FR8: Real-time Instructor Dashboard & CSV Export
    ``` 
 
-## 🚀 Getting Started & Config Setup
-We aren't pushing our actual MySQL passwords to GitHub. Before you run the app, you need to create your own local config file so it connects to your database.
+## 🚀 Getting Started (Local)
+Run the local setup below to create the MySQL tables, seed a demo instructor account, and configure the Flask app's database connection.
 
-### 1. Create your config file
-Duplicate the 
-config_example.py
- file in the main folder and rename the copy to exactly config.py.
+### 1. Set up MySQL
+Create the database and tables by running `database/schema.sql` in MySQL Workbench, then add local demo data with `database/sample_data.sql`. The instructor login is `sample.instructor@university.edu` / `password123`.
 
-### 2. Add your password
-Open config.py and replace the placeholder with your own local MySQL root password.
+If you already have an older database and want to keep its data, run `database/migrate_local_schema.sql` once. If you dropped or emptied the database, use the fresh setup above.
 
-``` python
-db_config = {
-    'host': 'localhost',
-    'user': 'root',
-    'password': 'YOUR_PASSWORD_HERE', # Put your MySQL password here
-    'database': 'qr_attendance'
-}
+### 2. Configure database access
+Create a `.env` file in the repository root with your local MySQL settings:
+
+```text
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=qr_attendance
+SECRET_KEY=use-a-random-local-secret
 ```
 
-### 3. Install Required Packages & Libraries Using Terminal
-Before running the app, you need to install the required Python libraries. Open your terminal in the project folder and run this command:
+Keep `.env` local; it is ignored by Git.
+
+### 3. Install required packages
+Open a terminal in the project folder and run:
 
 ```text
 pip install -r requirements.txt
@@ -95,13 +98,27 @@ pip install qrcode[pil]
 ```
 
 ### 4. Run the Application
-Make sure you already ran schema.sql and sample_data.sql in Workbench to set up your database. Then, start the server by running:
+Start the server by running:
 
 ``` text
 python app.py
 ```
 
 Open your browser and navigate to http://127.0.0.1:5000.
+
+### Deploy to Render
+Connect the repository to a Render **Web Service**, select the `Dynamic-System` branch, and use the repository's `requirements.txt` and `Procfile` for the build and start commands. Set these environment variables in Render:
+
+```text
+DB_HOST=<reachable MySQL host>
+DB_PORT=3306
+DB_USER=<MySQL user>
+DB_PASSWORD=<MySQL password>
+DB_NAME=qr_attendance
+SECRET_KEY=<random secret>
+```
+
+Render must be able to connect to the MySQL host. If that database has an older schema, apply `database/migrate_local_schema.sql` to it once before testing instructor login or starting a class session. The Render site uses HTTPS, which allows phone browsers to request GPS permission.
 
 ### 🎮 How to Demo the Application
 
@@ -116,4 +133,3 @@ Open your browser and navigate to http://127.0.0.1:5000.
 **5. Reset Database:** Click the "Reset Demo" button on the form. This sends a delete request to the database so you can run the demo over and over again.
 
 **6. View Instructor Dashboard:** Go to http://127.0.0.1:5000/dashboard. (Keep this open on a second monitor or split-screen to show real-time updates as students check in!). Click the green "Download CSV Report" button to export the attendance data.
-

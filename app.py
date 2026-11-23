@@ -151,7 +151,8 @@ def instructor_login():
             cursor = conn.cursor(dictionary=True)
             cursor.execute("SELECT * FROM Instructors WHERE email = %s", (email,))
             instructor = cursor.fetchone()
-            if instructor and check_password_hash(instructor['password_hash'], password):
+            password_hash = instructor.get('password_hash') if instructor else None
+            if password_hash and check_password_hash(password_hash, password):
                 session['instructor_id'] = instructor['instructor_id']
                 session['instructor_name'] = instructor['first_name']
                 return redirect(url_for('dashboard'))
@@ -328,4 +329,4 @@ def dev_reset_session():
         if 'conn' in locals() and conn.is_connected(): conn.close()
 
 if __name__ == '__main__':
-    app.run(debug=True, host='127.0.0.1', port=5000)
+    app.run(debug=True, host='0.0.0.0', port=5000)

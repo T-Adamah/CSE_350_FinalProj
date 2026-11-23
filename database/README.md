@@ -25,6 +25,7 @@ The first name, last name, and student ID identify the submitted attendance reco
 |---|---|
 | `schema.sql` | Creates the `qr_attendance` database, tables, keys, relationships, and constraints. |
 | `sample_data.sql` | Inserts sample instructor, course, class session, QR session, student, and attendance records. |
+| `migrate_local_schema.sql` | Adds login and classroom-coordinate columns to an existing local database. Run once only when upgrading an older schema. |
 | `queries.sql` | Contains tested queries for QR lookup, class-session lookup, duplicate checks, attendance views, and instructor reports. |
 | `QR_Attendance_ER_Model.mwb` | MySQL Workbench model containing the EER diagram. |
 | `QR_Attendance_ER_Diagram.pdf` | Exported ER diagram for documentation and presentations. |
@@ -40,12 +41,13 @@ Stores the student information entered after the QR code is scanned.
 - `created_at`
 
 ### `Instructors`
-Stores instructor information.
+Stores instructor information and the password hash used for instructor login.
 
 - `instructor_id` primary key
 - `first_name`
 - `last_name`
 - `email`
+- `password_hash` (Werkzeug password hash; never store the raw password)
 - `created_at`
 
 ### `Courses`
@@ -68,6 +70,8 @@ Stores each individual course meeting.
 - `end_time`
 - `classroom_location`
 - `location_radius_meters`
+- `classroom_lat`
+- `classroom_lng`
 - `created_at`
 
 ### `QRCodeSessions`
@@ -107,17 +111,25 @@ The unique constraint on `student_id` and `session_id` prevents the same student
 
 1. Install MySQL Community Server and MySQL Workbench.
 2. Open MySQL Workbench and connect to the local MySQL server.
-3. Open `schema.sql`.
-4. Run the complete `schema.sql` script to create the `qr_attendance` database and its six tables.
-5. Open `sample_data.sql`.
-6. Run the sample-data inserts in dependency order:
-   - Instructor
-   - Course
-   - Class session
-   - QR session
-   - Student
-   - Attendance
-7. Open `queries.sql` and run each query separately to verify the database.
+3. For a fresh database, run `schema.sql`, then run `sample_data.sql`.
+4. The seeded local instructor login is `sample.instructor@university.edu` with password `password123`.
+5. To keep existing database records while upgrading an older schema, run `migrate_local_schema.sql` once, then use the same local instructor login above.
+6. Run the queries in `queries.sql` separately to verify the database.
+
+The application reads database connection settings from the repository-root `.env` file:
+
+```text
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=qr_attendance
+SECRET_KEY=use-a-random-local-secret
+```
+
+Do not commit `.env`. After changing it, restart the Flask application.
+
+Sample-data inserts are dependency ordered: instructor, course, class session, QR session, student, then attendance.
 
 ## Important sample-data note
 
