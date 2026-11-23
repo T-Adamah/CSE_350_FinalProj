@@ -54,13 +54,13 @@
 
       <form id="checkin">
         <label for="first">First Name</label>
-        <input id="first" required maxlength="60" autocomplete="given-name">
+        <input type="text" id="first" name="first_name" required maxlength="50" autocomplete="given-name">
 
         <label for="last">Last Name</label>
-        <input id="last" required maxlength="60" autocomplete="family-name">
+        <input type="text" id="last" name="last_name" required maxlength="50" autocomplete="family-name">
 
         <label for="student">Student ID</label>
-        <input id="student" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric" aria-describedby="id-hint">
+        <input type="text" id="student" name="student_id" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric" autocomplete="off" aria-describedby="id-hint">
         <p id="id-hint" style="font-size: 13px; color: #48645a; margin-top: -8px; margin-bottom: 16px;">Enter your 8-digit student ID.</p>
 
         <button type="submit" id="submit-btn">Submit Attendance</button>

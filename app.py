@@ -82,21 +82,36 @@ def student_info():
 @app.route('/api/submit-attendance', methods=['POST'])
 def submit_attendance():
     data = request.json
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "message": "Attendance details are required."}), 400
+
     student_id = data.get('student_id')
     first_name = data.get('first_name')
     last_name = data.get('last_name')
-    session_id = data.get('session_id')
+    if not all(isinstance(value, str) for value in (student_id, first_name, last_name)):
+        return jsonify({"success": False, "message": "Enter a valid 8-digit student ID, first name, and last name."}), 400
+
+    student_id = student_id.strip()
+    first_name = first_name.strip()
+    last_name = last_name.strip()
     qr_token = data.get('qr_token')
     student_lat = data.get('lat')
     student_lng = data.get('lng')
+
+    if (len(student_id) != 8 or not student_id.isdigit()
+            or not first_name or len(first_name) > 50
+            or not last_name or len(last_name) > 50):
+        return jsonify({"success": False, "message": "Enter a valid 8-digit student ID, first name, and last name."}), 400
 
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute("""
-            SELECT cs.start_time, cs.end_time, cs.utc_offset_minutes,
+            SELECT qr.session_id, cs.start_time, cs.end_time, cs.utc_offset_minutes,
                    cs.classroom_lat, cs.classroom_lng, cs.location_radius_meters
-            FROM ClassSessions cs JOIN QRCodeSessions qr ON cs.session_id = qr.session_id WHERE qr.qr_token = %s
+            FROM ClassSessions cs
+            JOIN QRCodeSessions qr ON cs.session_id = qr.session_id
+            WHERE qr.qr_token = %s AND qr.is_active = TRUE
         """, (qr_token,))
         session_data = cursor.fetchone()
 
@@ -109,7 +124,7 @@ def submit_attendance():
         ):
             return jsonify({"success": False, "message": "You are outside the allowed time window."}), 400
 
-        if not student_lat or not student_lng:
+        if student_lat is None or student_lng is None:
             return jsonify({"success": False, "message": "Location access is required."}), 400
 
         if session_data['classroom_lat'] and session_data['classroom_lng']:
@@ -117,15 +132,18 @@ def submit_attendance():
             if distance > session_data['location_radius_meters']:
                 return jsonify({"success": False, "message": f"You are too far from the classroom ({int(distance)}m away)."}), 400
 
-        cursor.execute("SELECT student_id FROM Students WHERE student_id = %s", (student_id,))
-        if not cursor.fetchone():
-            cursor.execute("INSERT INTO Students (student_id, first_name, last_name) VALUES (%s, %s, %s)", (student_id, first_name, last_name))
-            conn.commit()
-
+        session_id = session_data['session_id']
         cursor.execute("SELECT attendance_id FROM Attendance WHERE student_id = %s AND session_id = %s", (student_id, session_id))
         if cursor.fetchone():
             return jsonify({"success": False, "message": "You are already checked in for this session!"}), 400
 
+        cursor.execute("""
+            INSERT INTO Students (student_id, first_name, last_name)
+            VALUES (%s, %s, %s)
+            ON DUPLICATE KEY UPDATE
+                first_name = VALUES(first_name),
+                last_name = VALUES(last_name)
+        """, (student_id, first_name, last_name))
         cursor.execute("INSERT INTO Attendance (student_id, session_id, checkin_time, attendance_status, location_verified, qr_verified) VALUES (%s, %s, NOW(), 'Present', TRUE, TRUE)", (student_id, session_id))
         conn.commit()
         return jsonify({"success": True, "message": "Attendance recorded successfully!"})

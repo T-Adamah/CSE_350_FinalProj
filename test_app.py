@@ -27,6 +27,55 @@ def test_time_window_supports_sessions_crossing_midnight():
 
     assert app_module.is_within_time_window(start, end, 300, now_utc)
 
+def test_attendance_uses_submitted_student_details_and_qr_session(client, monkeypatch):
+    cursor = Mock()
+    cursor.fetchone.side_effect = [
+        {
+            'session_id': 42,
+            'start_time': timedelta(hours=9),
+            'end_time': timedelta(hours=10),
+            'utc_offset_minutes': 0,
+            'classroom_lat': None,
+            'classroom_lng': None,
+            'location_radius_meters': 100,
+        },
+        None,
+    ]
+    connection = Mock()
+    connection.cursor.return_value = cursor
+    monkeypatch.setattr(app_module, 'get_db_connection', lambda: connection)
+    monkeypatch.setattr(app_module, 'is_within_time_window', lambda *args: True)
+
+    response = client.post('/api/submit-attendance', json={
+        'student_id': '12345678',
+        'first_name': '  Alex ',
+        'last_name': ' Rivera  ',
+        'session_id': 1,
+        'qr_token': 'CURRENT-SESSION',
+        'lat': 0,
+        'lng': 0,
+    })
+
+    assert response.status_code == 200
+    assert response.json['success'] is True
+    student_upsert = cursor.execute.call_args_list[2]
+    assert 'ON DUPLICATE KEY UPDATE' in student_upsert.args[0]
+    assert student_upsert.args[1] == ('12345678', 'Alex', 'Rivera')
+    attendance_insert = cursor.execute.call_args_list[3]
+    assert attendance_insert.args[1] == ('12345678', 42)
+    connection.commit.assert_called_once()
+
+def test_attendance_rejects_invalid_student_details(client):
+    response = client.post('/api/submit-attendance', json={
+        'student_id': '123',
+        'first_name': '',
+        'last_name': 'Student',
+        'qr_token': 'CURRENT-SESSION',
+    })
+
+    assert response.status_code == 400
+    assert 'valid 8-digit student ID' in response.json['message']
+
 @pytest.fixture
 def client():
     # Set up the test client
