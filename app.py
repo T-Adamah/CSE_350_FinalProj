@@ -45,6 +45,29 @@ def calculate_distance(lat1, lon1, lat2, lon2):
 def home():
     return render_template('index.html')
 
+@app.route('/debug-db')
+def debug_db():
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT DATABASE()")
+        database = cursor.fetchone()
+
+        cursor.execute("SHOW TABLES")
+        tables = cursor.fetchall()
+
+        cursor.close()
+        conn.close()
+
+        return jsonify({
+            "database": database[0],
+            "tables": [table[0] for table in tables]
+        })
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 @app.route('/api/scan', methods=['POST'])
 def scan_qr():
     data = request.json
