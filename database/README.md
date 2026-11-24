@@ -28,6 +28,8 @@ The first name, last name, and student ID identify the submitted attendance reco
 | `disable_demo_instructor.sql` | Disables the old seeded account while preserving its course/session foreign-key history. Select the intended database first; run once. |
 | `add_attendance_name_snapshot.sql` | Adds names to attendance rows, backfills existing rows, and makes future reports independent of shared student profile data. Run once on an older schema. |
 | `add_session_timezone_offset.sql` | Adds the local UTC offset used to evaluate a class session's configured time window. Run once against an existing Render database. |
+| `add_rate_limits_and_audit.sql` | Creates shared request-limit and developer-audit tables and adds reporting indexes. Back up first and run once on an existing database. |
+| `OPERATIONS.md` | Backup, restore testing, monitoring, and recovery guidance. |
 | `queries.sql` | Contains tested queries for QR lookup, class-session lookup, duplicate checks, attendance views, and instructor reports. |
 | `QR_Attendance_ER_Model.mwb` | MySQL Workbench model containing the EER diagram. |
 | `QR_Attendance_ER_Diagram.pdf` | Exported ER diagram for documentation and presentations. |
@@ -59,6 +61,7 @@ Stores course information and connects each course to an instructor.
 - `instructor_id` foreign key
 - `semester`
 - `created_at`
+- `idx_courses_instructor` supports instructor-scoped course/history lookups.
 
 ### `ClassSessions`
 Stores each individual course meeting.
@@ -74,6 +77,7 @@ Stores each individual course meeting.
 - `classroom_lng`
 - `utc_offset_minutes`
 - `created_at`
+- `idx_sessions_course_date` supports instructor date-filtered history.
 
 ### `QRCodeSessions`
 Stores the unique QR token and validity period for a class session. The database stores the token, not the QR image.
@@ -97,8 +101,15 @@ Connects a student to a class session and stores the attendance result.
 - `location_verified`
 - `qr_verified`
 - `created_at`
+- `idx_attendance_session_checkin` supports session dashboards and reports.
 
 The unique constraint on `student_id` and `session_id` prevents the same student ID from receiving more than one attendance record for the same class session.
+
+### `RequestRateLimits`
+Stores one hashed source-address/endpoint counter per rate-limited key. No raw IP address is stored. Stale counters are removed periodically.
+
+### `DeveloperAuditLog`
+Records the authenticated developer email and destructive developer-console actions. Session references become null if their class session is later deleted.
 
 ## Relationships
 
@@ -114,7 +125,7 @@ The unique constraint on `student_id` and `session_id` prevents the same student
 1. Install MySQL Community Server and MySQL Workbench.
 2. Open MySQL Workbench and connect to the local MySQL server.
 3. For a fresh database, run `schema.sql`. It creates no sample instructor, student, or attendance records.
-4. Open the application and choose **Instructor Login or Create Account** to create the first instructor account.
+4. Configure `INSTRUCTOR_INVITE_CODE` in the application's private environment and share it only with approved instructors. Registration is disabled when the code is missing.
 5. To keep records while upgrading a pre-login local schema, inspect the existing columns and run `migrate_local_schema.sql` once. Do not run it against a database that already has those columns.
 6. To disable the former sample login in an already-upgraded database, select the correct database and run `disable_demo_instructor.sql` once. This nulls the old email and password hash but preserves its referenced history.
 7. To upgrade an older attendance table, run `add_attendance_name_snapshot.sql` once after confirming that `Attendance.first_name` and `Attendance.last_name` are absent.
@@ -134,6 +145,8 @@ SECRET_KEY=use-a-random-local-secret
 Do not commit `.env`. After changing it, restart the Flask application.
 
 On Render, select the configured database (`defaultdb`) before running any migration. Apply only migrations for columns that are actually missing. The timezone and attendance-name migrations are one-time; create a new class session after deploying the timezone update so it records the instructor browser's local UTC offset. Check-in timestamps use UTC as their source and are stored using the session's local offset, independent of the database server timezone. Never copy local schema credentials into the live service.
+
+Before deploying Version 1.2 to an existing database, take a backup and run `add_rate_limits_and_audit.sql` once. It creates `RequestRateLimits` and `DeveloperAuditLog`, and the indexes used by instructor history. Stale rate-limit rows are cleaned up periodically by the app. Existing check-in timestamps are not migrated because their original MySQL server timezone is not reliably recorded; do not shift them without first establishing the old timezone and validating a backup.
 
 ## Backend integration guidance
 
@@ -185,11 +198,12 @@ The current design stores a location-verification result rather than a student's
 ## Current status
 
 - Database schema created
-- Six tables created
+- Eight tables created by the fresh schema
 - Primary and foreign keys tested
 - Fresh database starts without sample accounts or attendance
 - Duplicate-attendance protection tested
 - QR and class-session lookup tested
 - Instructor attendance queries tested
 - Instructor ownership and attendance-name snapshots tested
+- Request rate limits and developer-action audit tables required by Version 1.2
 - ER diagram created and exported

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attendance History</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f4f5f1; color: #172c26; font: 16px/1.5 system-ui, sans-serif; }
+    header { display: flex; justify-content: space-between; padding: 18px 32px; background: #142e27; color: white; }
+    main { max-width: 1200px; margin: 32px auto; padding: 0 20px; }
+    .panel { padding: 22px; background: white; border: 1px solid #dbe3dc; border-radius: 12px; }
+    .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 18px; }
+    label { display: grid; gap: 4px; font-size: 14px; font-weight: 700; }
+    input, button, .button { padding: 9px 12px; border: 1px solid #aabcb1; border-radius: 7px; font: inherit; }
+    button, .button { background: #176547; color: white; cursor: pointer; text-decoration: none; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 10px; border-bottom: 1px solid #eef2ef; }
+    th { color: #386556; }
+    #message { margin: 12px 0; }
+    .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+    a { color: #176547; }
+    @media (max-width: 750px) { .table-wrap { overflow-x: auto; } }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Instructor Portal — Attendance History</strong>
+    <a href="/dashboard" style="color: white;">Back to dashboard</a>
+  </header>
+  <main>
+    <h1>Attendance History</h1>
+    <section class="panel">
+      <form class="filters" id="filters">
+        <label>From date <input type="date" name="from_date"></label>
+        <label>To date <input type="date" name="to_date"></label>
+        <button type="submit">Apply filters</button>
+        <a class="button" id="export" href="/api/export-csv?scope=history">Export matching records</a>
+      </form>
+      <div id="message" role="status" aria-live="polite"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Session Date</th><th>Course</th><th>Session</th><th>Student ID</th>
+              <th>First Name</th><th>Last Name</th><th>Check-in Time (Live)</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="records"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <button type="button" id="previous">Previous</button>
+        <span id="page-label">Page 1</span>
+        <button type="button" id="next">Next</button>
+      </div>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById('filters');
+    const recordsBody = document.getElementById('records');
+    const message = document.getElementById('message');
+    const pageLabel = document.getElementById('page-label');
+    let page = 1;
+    let hasMore = false;
+
+    function currentFilters() {
+      return new URLSearchParams(new FormData(form));
+    }
+
+    function updateExportLink() {
+      const params = currentFilters();
+      params.set('scope', 'history');
+      document.getElementById('export').href = `/api/export-csv?${params}`;
+    }
+
+    async function loadHistory() {
+      const params = currentFilters();
+      params.set('page', page);
+      updateExportLink();
+      message.textContent = 'Loading attendance history…';
+      try {
+        const response = await fetch(`/api/attendance-history?${params}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not load attendance history.');
+        recordsBody.replaceChildren();
+        data.records.forEach(record => {
+          const row = document.createElement('tr');
+          [
+            record.session_date,
+            `${record.course_code} — ${record.course_name}`,
+            record.session_id,
+            record.student_id,
+            record.first_name,
+            record.last_name,
+            record.checkin_time,
+            record.attendance_status,
+          ].forEach(value => {
+            const cell = document.createElement('td');
+            cell.textContent = value ?? '';
+            row.appendChild(cell);
+          });
+          recordsBody.appendChild(row);
+        });
+        hasMore = data.has_more;
+        pageLabel.textContent = `Page ${page}`;
+        document.getElementById('previous').disabled = page === 1;
+        document.getElementById('next').disabled = !hasMore;
+        message.textContent = data.records.length ? '' : 'No attendance records match these filters.';
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    }
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      page = 1;
+      loadHistory();
+    });
+    document.getElementById('previous').addEventListener('click', () => {
+      if (page > 1) { page -= 1; loadHistory(); }
+    });
+    document.getElementById('next').addEventListener('click', () => {
+      if (hasMore) { page += 1; loadHistory(); }
+    });
+    loadHistory();
+  </script>
+</body>
+</html>

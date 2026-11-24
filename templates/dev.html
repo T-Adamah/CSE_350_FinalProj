@@ -25,18 +25,22 @@
   <main>
     <header>
       <h1>Developer Console</h1>
-      <form method="POST" action="{{ url_for('developer_logout') }}">
+      <form method="POST" action="{{ url_for('developer.developer_logout') }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <button class="logout" type="submit">Log Out</button>
       </form>
     </header>
-    <p>Restricted testing utilities for the configured developer administrator.</p>
+    <p>Signed in as {{ developer_email }}. Developer actions are recorded in the audit log.</p>
     <section class="panel" aria-labelledby="session-heading">
       <h2 id="session-heading">Live Session Status</h2>
       <div id="status" role="status" aria-live="polite">Loading session information…</div>
       <button type="button" id="refresh">Refresh Status</button>
       <button type="button" id="reset" class="danger">Delete Active Session Attendance</button>
       <button type="button" id="end" class="danger">End Active QR Session</button>
+    </section>
+    <section class="panel" aria-labelledby="audit-heading">
+      <h2 id="audit-heading">Recent Developer Actions</h2>
+      <div id="audit" role="status">Loading audit history…</div>
     </section>
     <p><a href="/">← Attendance portal</a></p>
   </main>
@@ -57,6 +61,28 @@
         status.textContent = `${active.course_code} — ${active.course_name}; session ${active.session_id}; ${active.attendance_count} attendance record(s).`;
       } catch {
         status.textContent = 'Could not load session information.';
+      }
+    }
+
+    async function refreshAudit() {
+      const audit = document.getElementById('audit');
+      try {
+        const response = await fetch('/api/dev/audit');
+        if (!response.ok) throw new Error('Audit request failed.');
+        const records = await response.json();
+        if (records.length === 0) {
+          audit.textContent = 'No developer actions have been recorded.';
+          return;
+        }
+        const list = document.createElement('ul');
+        records.forEach(record => {
+          const item = document.createElement('li');
+          item.textContent = `${record.occurred_at} — ${record.actor_email}: ${record.action} (session ${record.session_id ?? 'removed'})`;
+          list.appendChild(item);
+        });
+        audit.replaceChildren(list);
+      } catch {
+        audit.textContent = 'Could not load the developer audit log.';
       }
     }
 
@@ -81,6 +107,7 @@
     document.getElementById('end').addEventListener('click', () =>
       runAction('/api/dev/end-active-session', 'End the active QR session? Students will no longer be able to check in.'));
     refreshStatus();
+    refreshAudit();
   </script>
 </body>
 </html>

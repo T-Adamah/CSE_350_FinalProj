@@ -26,14 +26,16 @@ Student names and IDs are entered for attendance identification; they are not ve
 ### ✨ Implemented Features
 
 * **FR1-FR6:** QR-based check-in, student information, time/location checks, duplicate prevention, and attendance recording.
-* **FR7:** Instructor dashboard with attendance data that refreshes every three seconds.
-* **FR8:** CSV export for the active session.
+* **FR7:** Instructor dashboard with attendance data that refreshes every three seconds, plus paginated, date-filterable attendance history.
+* **FR8:** CSV export for the active session, one owned session, or filtered attendance history.
 * **NFR4:** A database unique constraint prevents duplicate attendance for the same student/session.
 * **Time-zone support:** New sessions store the instructor browser's UTC offset, so time checks work when the server runs in UTC.
 * **Check-in timestamps:** Recorded from UTC and displayed as the class session's local time, independent of the database server's timezone.
 * **Student details:** Submitted names are trimmed and saved as a snapshot on each attendance record, so later check-ins cannot rewrite older reports.
-* **Instructor accounts:** Instructors can register with their own email/password; courses and active sessions are scoped to the signed-in instructor.
-* **Developer console:** A separate environment-configured administrator login protects developer status/reset/end-session tools on both local and hosted instances.
+* **Instructor accounts:** Registration requires a private invitation code; courses and active sessions are scoped to the signed-in instructor.
+* **Developer console:** Supports separate per-maintainer email/password hashes, records destructive actions in an audit log, and continues to accept the legacy single-admin configuration.
+* **Abuse controls:** Shared MySQL-backed per-IP rate limits protect login, registration, QR scanning, attendance submission, and session creation; request bodies are capped at 64 KB.
+* **Readiness:** `/health` checks application-to-database connectivity without revealing connection details.
 * **Request protections:** Passwords are hashed, state-changing instructor/admin forms require CSRF tokens, QR expiry is enforced, and dashboard data is rendered as text rather than HTML.
 
 ---
@@ -43,6 +45,8 @@ Student names and IDs are entered for attendance identification; they are not ve
 `Student/Instructor Browser` → `Flask Application` → `MySQL Database`
 
 * **Backend:** Python, Flask, MySQL Connector, Werkzeug password hashing.
+* **Application structure:** `app.py` remains the `app:app` deployment entry point; application setup, shared helpers, database access, and public/instructor/developer routes live in focused `attendance_app` modules.
+* **Behavior:** Existing page paths, API URLs, and user workflows are preserved by the refactor.
 * **Frontend:** HTML, CSS, JavaScript, and browser geolocation.
 * **QR codes:** Generated server-side from the active QR token and current site URL. Students scan using their phone's camera; the app does not currently have an in-page camera scanner.
 * **Local server:** Flask development server on port `5000`.
@@ -55,23 +59,36 @@ Student names and IDs are entered for attendance identification; they are not ve
 ```text
 CSE_350_FinalProj/
 │
-├── app.py                         # Flask routes, auth, attendance validation, DB access
+├── app.py                         # Compatible app:app entry point and local runner
+├── attendance_app/
+│   ├── __init__.py                # Flask app factory, configuration, and CSRF protection
+│   ├── database.py                # MySQL connection
+│   ├── developer_auth.py          # Individual developer credentials and rotation checks
+│   ├── security.py                # Shared authentication and validation helpers
+│   ├── routes/
+│   │   ├── public.py              # Student QR scan and attendance submission
+│   │   ├── instructor.py          # Instructor account, sessions, reports, and export
+│   │   ├── developer.py           # Separate developer console and audit history
+│   │   └── health.py              # Database readiness check
+│   └── rate_limits.py             # Shared request throttling
 ├── Procfile                       # Gunicorn start command for Render
 ├── requirements.txt               # Python dependencies
 ├── .env                           # Local settings; create locally, not committed
 ├── .gitignore                     # Ignores credentials, caches, and virtualenvs
 ├── README.md                      # Setup, demo, deployment, and usage guide
-├── Updates.md                     # Version 1.0 changelog
+├── Updates.md                     # Version 1.2.0 release notes and history
 ├── TESTING.md                     # Manual and automated test documentation
 ├── BUILD_LOG.pdf                  # Detailed implementation/troubleshooting history
 ├── test_app.py                    # Pytest endpoint and attendance validation tests
 │
 ├── database/
-│   ├── schema.sql                 # Fresh MySQL schema (six related tables)
+│   ├── schema.sql                 # Fresh MySQL schema and indexes
 │   ├── migrate_local_schema.sql   # One-time upgrade for older local databases
 │   ├── disable_demo_instructor.sql # Disables the old seeded account and password
 │   ├── add_attendance_name_snapshot.sql # Backfills names into attendance records
 │   ├── add_session_timezone_offset.sql # One-time timezone-column migration
+│   ├── add_rate_limits_and_audit.sql # One-time operational/security migration
+│   ├── OPERATIONS.md              # Backup, restore, monitoring, and recovery runbook
 │   ├── queries.sql                # Example/reporting queries
 │   ├── README.md                  # Database setup and schema details
 │   ├── QR_Attendance_ER_Model.mwb # MySQL Workbench model
@@ -81,6 +98,7 @@ CSE_350_FinalProj/
     ├── index.html                 # QR-token landing and validation page
     ├── instructor-login.html      # Instructor login and registration forms
     ├── dashboard.html             # Attendance dashboard and CSV link
+    ├── attendance-history.html    # Filterable, paginated instructor history
     ├── setup.html                 # Class session configuration
     ├── display-qr.html            # Active session QR display
     ├── student-info.html          # Student attendance form
@@ -107,18 +125,21 @@ DB_USER=root
 DB_PASSWORD=your_local_mysql_password
 DB_NAME=qr_attendance
 SECRET_KEY=replace-with-a-random-local-secret
-# Optional: enable the separate developer console.
-DEV_ADMIN_EMAIL=your-admin-email
-DEV_ADMIN_PASSWORD_HASH=output-from-werkzeug-generate-password-hash
+# Generate a long random code and privately share it only with approved instructors.
+INSTRUCTOR_INVITE_CODE=replace-with-a-long-random-invitation-code
+# Optional: unique developer identities (JSON email-to-hash map).
+DEV_ADMIN_ACCOUNTS={"admin@example.edu":"replace-with-werkzeug-password-hash"}
 ```
 
 Keep `.env` private; it is ignored by Git. **Never copy database passwords or `SECRET_KEY` into source control.**
 
-For an existing database, do not rerun `schema.sql`. Check which columns it already has before applying a one-time migration. To disable the legacy sample instructor while retaining its course/session history, select the intended schema (`qr_attendance` locally or `defaultdb` on Render) and run `database/disable_demo_instructor.sql` once.
+Generate a long random invitation code locally with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Put the result in `INSTRUCTOR_INVITE_CODE`, restart the app, and share it only with approved instructors through a private channel. Do not put the generated code in this README or commit it.
+
+For an existing database, do not rerun `schema.sql`. Back up the database, select the intended schema, and run `database/add_rate_limits_and_audit.sql` once before deploying this version. It creates rate-limit/audit tables and reporting indexes. Check existing index names before running the migration; do not run it twice. Existing databases that still need earlier migrations must apply those separately. To disable the legacy sample instructor while retaining its course/session history, select the intended schema (`qr_attendance` locally or `defaultdb` on Render) and run `database/disable_demo_instructor.sql` once.
 
 Before deploying this version to an existing database, apply `database/add_attendance_name_snapshot.sql` once if the attendance name columns are missing. It backfills old attendance names and allows the legacy student-name columns to be null; do not apply it to a fresh schema or run it twice.
 
-New check-in times use the session's saved local UTC offset. Existing attendance timestamps are not rewritten and may still reflect the database timezone used when they were recorded.
+New check-in times and session dates use UTC as their source and the instructor's saved local UTC offset. Existing attendance timestamps are not automatically rewritten: their original database timezone is not reliably recorded, so shifting them could make historical data less accurate. Review the database timezone and records before any one-time historical correction.
 
 ### 3. Install the Python packages
 
@@ -145,7 +166,7 @@ Open [http://127.0.0.1:5000](http://127.0.0.1:5000). To use a phone on the same 
 ## 🎮 How to Demo Locally
 
 1. **Start the app** and open `http://127.0.0.1:5000`.
-2. **Create an instructor account** from the login page, then use it to sign in on later visits.
+2. **Create an instructor account** using an invitation code from the project maintainer, then use it to sign in on later visits.
 3. **Configure a session:** Choose the start/end times, set the classroom name and radius, then select **Capture My Current Location**. Submit the form to create the session.
 4. **Display the QR code:** The app opens the active QR display page. A student can scan it using the phone's built-in camera. For a local phone demo, first open the instructor site using the computer's LAN IP and create a fresh session from there.
 5. **Complete check-in:** Open the QR URL, enter the student's first name, last name, and 8-digit ID, and allow location access. The current time must be inside the configured session window and the phone must be within the allowed radius.
@@ -158,23 +179,31 @@ Open [http://127.0.0.1:5000](http://127.0.0.1:5000). To use a phone on the same 
 The developer console is separate from instructor accounts and is intended for authorized project maintainers—not students or instructors using the attendance service.
 
 * **On the live service:** Open `https://qr-code-attendance-sys.onrender.com/dev/login` and sign in with the developer credentials provided to you privately by the project maintainer. Do not put credentials in this README, source code, chat messages, or screenshots.
-* **In a local environment:** The maintainer can provide local developer credentials, or you can configure your own local-only credentials in your ignored `.env` file using `DEV_ADMIN_EMAIL` and `DEV_ADMIN_PASSWORD_HASH`. To create a password hash without displaying the password, run:
+* **In a local environment:** Configure individual maintainer accounts in `DEV_ADMIN_ACCOUNTS` as a JSON map from email to Werkzeug password hash. The legacy `DEV_ADMIN_EMAIL` plus `DEV_ADMIN_PASSWORD_HASH` pair remains available for a single maintainer. To create a password hash without displaying the password, run:
 
   ```powershell
   .\venv\Scripts\python.exe -c "from getpass import getpass; from werkzeug.security import generate_password_hash; print(generate_password_hash(getpass('Developer password: ')))"
   ```
 
-  Put the chosen email and generated hash in `.env`, then restart the local app. Never reuse a local test password for the live service.
+  Add each chosen email and generated hash to `.env`, then restart the local app. Never reuse a local test password for the live service.
 * **Switching back:** Select **Log Out** in the developer console to end the admin session, then return to the attendance portal. Instructor sign-in and developer sign-in are separate.
 * **Use caution:** The console can permanently delete attendance for the currently active session or end its QR session. Confirm which environment you are using before taking either action; on Render, these actions affect the shared live database.
 
-The current deployment supports one configured developer login. The project maintainer distributes live access privately; do not share the live password broadly. Separate per-person developer accounts and audit logs would require a future account-management feature.
+Configure one distinct developer password hash per maintainer. The console records destructive actions with the signed-in email; only the newest 100 actions are shown. The project maintainer distributes invitation codes and live developer credentials privately; do not share them broadly.
+
+### 🧰 Operations and readiness
+
+* Configure `/health` as the hosting platform's health-check path. It returns `200` only when a database query succeeds and the Version 1.2 rate-limit/audit tables are present; otherwise it returns `503`.
+* Existing databases require `database/add_rate_limits_and_audit.sql` before the new build starts. The application fails closed on rate-limited actions if that shared rate-limit table is unavailable.
+* Rate limits are per source IP and endpoint: instructor/developer login 5 per 15 minutes; registration 5 per hour; QR scans 300 per minute; attendance submissions 180 per minute; session creation 10 per minute. Configure a hosting-provider edge/WAF limit too; application limits do not replace network-level DDoS protection.
+* Backups and restore procedures depend on the database provider and must be configured and periodically tested. See [database/OPERATIONS.md](database/OPERATIONS.md).
+* Automated tests use mocked DB access except the optional active-QR integration test. Passing local tests does not certify the hosted service; perform the deployment smoke tests in [TESTING.md](TESTING.md).
 
 ---
 
 ## ☁️ Full Deployment - Version 1.0 (Live Service)
 
-**Version 1.0 is live.** This section describes the running service and how to use it; it is not a deployment setup guide.
+**Version 1.0 is live as documented here.** The Version 1.2.0 changes on this branch are not live until deployed and migrated. This section describes the currently running service; it is not a deployment setup guide.
 
 ### 🧰 Tools Running the Live Version
 
@@ -194,7 +223,7 @@ The developer console is restricted to the configured administrator login. Team 
 ### 🎓 How to Use the Live Service
 
 1. **Open the website:** Visit the public URL above.
-2. **Instructor sign-in:** Create an instructor account or log in with an account stored in the online Aiven database. Each instructor sees only sessions and attendance associated with their account.
+2. **Instructor sign-in:** Log in with an account stored in the online Aiven database. Version 1.0 currently has open registration; the invitation-code gate is part of the newer code and is not live until deployment.
 3. **Create a session:** Select **Configure New Session**, set the class start/end times and classroom details, and capture the classroom GPS position. Starting a new session deactivates the previous QR session.
 4. **Show the QR code:** Keep the generated QR page open for students. Its URL points to the live HTTPS website.
 5. **Student check-in:** Students scan the QR with their phone camera, enter their first and last names and 8-digit ID, and allow location access. Check-in must be within the configured local time window and classroom radius.
@@ -202,7 +231,7 @@ The developer console is restricted to the configured administrator login. Team 
 
 A successful check-in saves the entered name with that attendance record. Reusing the same ID in the same session is rejected; the ID can check in to a different session.
 
-> **Security notes:** Developer access is separate from instructor accounts and requires credentials supplied privately by the project maintainer. Registration is open, so this demo does not verify instructor email ownership. Browser GPS coordinates are not tamper-proof proof of physical presence.
+> **Security notes:** Developer access is separate from instructor accounts and requires credentials supplied privately by the project maintainer. The Version 1.0 live service has open registration and does not verify instructor email ownership. Browser GPS coordinates are not tamper-proof proof of physical presence.
 
 ---
 
@@ -219,6 +248,6 @@ See [TESTING.md](TESTING.md) for manual scenarios, test coverage, and database-d
 ## 📚 Project Documentation
 
 * [Testing documentation](TESTING.md)
-* [Version 1.0 updates](Updates.md)
+* [Current release notes](Updates.md)
 * [Technical build log (PDF)](BUILD_LOG.pdf)
 * [Database documentation](database/README.md)

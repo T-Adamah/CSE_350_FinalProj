@@ -23,6 +23,7 @@ CREATE TABLE Courses (
     semester VARCHAR(20),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
+    INDEX idx_courses_instructor (instructor_id),
     CONSTRAINT fk_courses_instructor
         FOREIGN KEY (instructor_id)
         REFERENCES Instructors(instructor_id)
@@ -41,6 +42,7 @@ CREATE TABLE ClassSessions (
     utc_offset_minutes SMALLINT NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
+    INDEX idx_sessions_course_date (course_id, session_date),
     CONSTRAINT fk_sessions_course
         FOREIGN KEY (course_id)
         REFERENCES Courses(course_id)
@@ -79,6 +81,27 @@ CREATE TABLE Attendance (
         FOREIGN KEY (session_id)
         REFERENCES ClassSessions(session_id),
 
+    INDEX idx_attendance_session_checkin (session_id, checkin_time),
     CONSTRAINT uq_student_session
         UNIQUE (student_id, session_id)
+);
+
+CREATE TABLE RequestRateLimits (
+        rate_key CHAR(64) PRIMARY KEY,
+        window_started_at DATETIME NOT NULL,
+        request_count INT UNSIGNED NOT NULL,
+        INDEX idx_rate_limit_window (window_started_at)
+);
+
+CREATE TABLE DeveloperAuditLog (
+        audit_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        actor_email VARCHAR(100) NOT NULL,
+        action VARCHAR(50) NOT NULL,
+        session_id INT NULL,
+        occurred_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_developer_audit_occurred_at (occurred_at),
+        CONSTRAINT fk_developer_audit_session
+            FOREIGN KEY (session_id)
+            REFERENCES ClassSessions(session_id)
+            ON DELETE SET NULL
 );

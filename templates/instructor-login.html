@@ -41,23 +41,30 @@
     </form>
 
     <hr class="divider">
-    <h2>Create an instructor account</h2>
-    <p>Register once to save your courses and attendance reports.</p>
-    <form method="POST" action="{{ url_for('instructor_register') }}">
-      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-      <label for="first-name">First Name</label>
-      <input type="text" id="first-name" name="first_name" required maxlength="50" autocomplete="given-name">
+    {% if registration_enabled %}
+      <h2>Create an instructor account</h2>
+      <p>Registration requires an invitation code from the project administrator.</p>
+      <form method="POST" action="{{ url_for('instructor.instructor_register') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <label for="first-name">First Name</label>
+        <input type="text" id="first-name" name="first_name" required maxlength="50" autocomplete="given-name">
 
-      <label for="last-name">Last Name</label>
-      <input type="text" id="last-name" name="last_name" required maxlength="50" autocomplete="family-name">
+        <label for="last-name">Last Name</label>
+        <input type="text" id="last-name" name="last_name" required maxlength="50" autocomplete="family-name">
 
-      <label for="register-email">Email Address</label>
-      <input type="email" id="register-email" name="email" required maxlength="100" autocomplete="email">
+        <label for="register-email">Email Address</label>
+        <input type="email" id="register-email" name="email" required maxlength="100" autocomplete="email">
 
-      <label for="register-password">Password</label>
-      <input type="password" id="register-password" name="password" required minlength="12" maxlength="128" autocomplete="new-password">
-      <button type="submit">Create Account</button>
-    </form>
+        <label for="invite-code">Invitation Code</label>
+        <input type="password" id="invite-code" name="invite_code" required maxlength="256" autocomplete="off">
+
+        <label for="register-password">Password</label>
+        <input type="password" id="register-password" name="password" required minlength="12" maxlength="128" autocomplete="new-password">
+        <button type="submit">Create Account</button>
+      </form>
+    {% else %}
+      <p>New instructor registration is currently closed. Contact the project administrator for access.</p>
+    {% endif %}
     <a class="back-link" href="/">← Back to attendance portal</a>
   </div>
 </body>
