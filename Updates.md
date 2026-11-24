@@ -5,7 +5,7 @@ Welcome to the release notes! This page highlights what’s new, what’s improv
 Live App Link: https://qr-code-attendance-sys.onrender.com
 ---
 
-## 🚀 Current Version: 1.2.0
+## 🚀 Current Version: 1.2.0 (FULL RELEASE)
 
 **Safer access, clearer attendance history, and better operational visibility.**
 
@@ -28,7 +28,7 @@ Live App Link: https://qr-code-attendance-sys.onrender.com
 
 ---
 
-## Previous Version: 1.1.0
+## Previous Version: 1.1.0 (Local-Release)
 
 **A clearer, more maintainable foundation for future updates.**
 
@@ -45,7 +45,7 @@ Live App Link: https://qr-code-attendance-sys.onrender.com
 
 ---
 
-## Earlier Version: 1.0
+## Earlier Version: 1.0 (Pre-Release)
 
 **A simpler, more reliable way to manage class attendance.**
 
