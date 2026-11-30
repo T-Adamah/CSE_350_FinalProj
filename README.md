@@ -79,6 +79,7 @@ CSE_350_FinalProj/
 ├── Updates.md                     # Version 1.2.0 release notes and history
 ├── TESTING.md                     # Manual and automated test documentation
 ├── BUILD_LOG.pdf                  # Detailed implementation/troubleshooting history
+├── BUILD_LOG.md                   # Editable source for the PDF build log
 ├── test_app.py                    # Pytest endpoint and attendance validation tests
 │
 ├── database/
@@ -201,37 +202,45 @@ Configure one distinct developer password hash per maintainer. The console recor
 
 ---
 
-## ☁️ Full Deployment - Version 1.0 (Live Service)
+## ☁️ Full Deployment - Version 1.2.0 (Live Service)
 
-**Version 1.0 is live as documented here.** The Version 1.2.0 changes on this branch are not live until deployed and migrated. This section describes the currently running service; it is not a deployment setup guide.
+**Version 1.2.0 is the release deployed to the public service.** The live service uses the production database and service configuration described below.
 
 ### 🧰 Tools Running the Live Version
 
 * **Web hosting:** Render Web Service running the Flask application with Gunicorn.
-* **Source and deployed code:** GitHub `ver-1.0` branch.
+* **Source and deployed code:** GitHub `ver-1.2.0` branch.
 * **Database hosting:** Aiven for MySQL, using the online `defaultdb` database.
 * **Public website:** [https://qr-code-attendance-sys.onrender.com](https://qr-code-attendance-sys.onrender.com)
 * **Secure connection:** Render provides HTTPS for the website, which supports geolocation requests from phone browsers.
-* **Configuration and secrets:** Render's service environment supplies the connection to Aiven and the Flask secret. The live service uses a separate database from local development's `qr_attendance`.
+* **Configuration and secrets:** Render supplies the database variables, Flask secret, and private instructor/developer settings through service environment variables.
+* **Database migration:** The live `defaultdb` schema includes `RequestRateLimits` and `DeveloperAuditLog` from `database/add_rate_limits_and_audit.sql`.
 
 The live request flow is:
 
 `Instructor/Student Browser` → `Render (Flask + Gunicorn)` → `Aiven MySQL (defaultdb)`
 
-The developer console is restricted to the configured administrator login. Team members should obtain live access from the project maintainer through a private channel; the README and repository intentionally contain no live credentials.
+The instructor and developer sign-in systems are separate. Team members obtain private invitation codes and live developer credentials from the project maintainer; credentials must not be added to this README or source code.
 
 ### 🎓 How to Use the Live Service
 
-1. **Open the website:** Visit the public URL above.
-2. **Instructor sign-in:** Log in with an account stored in the online Aiven database. Version 1.0 currently has open registration; the invitation-code gate is part of the newer code and is not live until deployment.
-3. **Create a session:** Select **Configure New Session**, set the class start/end times and classroom details, and capture the classroom GPS position. Starting a new session deactivates the previous QR session.
-4. **Show the QR code:** Keep the generated QR page open for students. Its URL points to the live HTTPS website.
-5. **Student check-in:** Students scan the QR with their phone camera, enter their first and last names and 8-digit ID, and allow location access. Check-in must be within the configured local time window and classroom radius.
-6. **Monitor and export:** The instructor dashboard refreshes automatically. Select **Download CSV Report** to export the active session's attendance.
+1. **Open the website:** Visit [the public QR Attendance service](https://qr-code-attendance-sys.onrender.com).
+2. **Instructor sign-in:** Create or sign in to an instructor account. Registration requires the private invitation code configured in the live Render environment.
+3. **Create a session:** Select **Configure New Session**, set the class dates and start/end times, enter the classroom details, and capture the classroom GPS position. Starting a new session deactivates the previous QR session.
+4. **Show the QR code:** Keep the active QR page open. Its URL points to the HTTPS live website.
+5. **Student check-in:** Students scan the QR with their phone camera, enter their first and last names and 8-digit ID, and allow location access. Check-in must be within the configured session window and classroom radius.
+6. **Monitor and export:** The dashboard refreshes automatically and shows attendance for the instructor's active session. Use the history and export controls for paginated, date-filterable reports.
 
-A successful check-in saves the entered name with that attendance record. Reusing the same ID in the same session is rejected; the ID can check in to a different session.
+A successful check-in saves the submitted name as a snapshot for that attendance record. Reusing the same ID in the same session is rejected; the ID can check in to a different session.
 
-> **Security notes:** Developer access is separate from instructor accounts and requires credentials supplied privately by the project maintainer. The Version 1.0 live service has open registration and does not verify instructor email ownership. Browser GPS coordinates are not tamper-proof proof of physical presence.
+### 🔐 Live Version 1.2.0 Controls
+
+* Database-backed, per-IP rate limits protect login, registration, QR scanning, attendance submission, and session creation.
+* The `/health` endpoint reports database readiness and the required rate-limit/audit tables.
+* The developer console uses separately configured maintainer accounts, and restricted actions are written to the developer audit log.
+* State-changing forms require CSRF protection, instructor data is scoped by account, and stored/report text is rendered safely.
+
+> **Security notes:** Student-entered names and IDs are not verified against a school directory. Browser GPS coordinates are only a proximity check and are not tamper-proof proof of physical presence.
 
 ---
 
@@ -250,4 +259,5 @@ See [TESTING.md](TESTING.md) for manual scenarios, test coverage, and database-d
 * [Testing documentation](TESTING.md)
 * [Current release notes](Updates.md)
 * [Technical build log (PDF)](BUILD_LOG.pdf)
+* [Editable technical build-log source](BUILD_LOG.md)
 * [Database documentation](database/README.md)

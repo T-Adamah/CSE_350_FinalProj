@@ -82,4 +82,4 @@ Future versions may add email verification, more attendance history and reportin
 
 ---
 
-*Release notes describe the repository code. Availability on the public website depends on deployment status; the documented live service remains on Version 1.0 until the newer release is deployed.*
+*Version 1.2.0 is deployed and live at the public service URL above.*
