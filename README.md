@@ -79,7 +79,6 @@ CSE_350_FinalProj/
 ├── Updates.md                     # Version 1.2.0 release notes and history
 ├── TESTING.md                     # Manual and automated test documentation
 ├── BUILD_LOG.pdf                  # Detailed implementation/troubleshooting history
-├── BUILD_LOG.md                   # Editable source for the PDF build log
 ├── test_app.py                    # Pytest endpoint and attendance validation tests
 │
 ├── database/
@@ -259,5 +258,4 @@ See [TESTING.md](TESTING.md) for manual scenarios, test coverage, and database-d
 * [Testing documentation](TESTING.md)
 * [Current release notes](Updates.md)
 * [Technical build log (PDF)](BUILD_LOG.pdf)
-* [Editable technical build-log source](BUILD_LOG.md)
 * [Database documentation](database/README.md)
